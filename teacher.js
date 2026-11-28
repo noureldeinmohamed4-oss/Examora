@@ -16,6 +16,20 @@ const CH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const genCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), n => CH[n % 32]).join("");
 
 const ytId = u => { const m = String(u || "").trim().match(/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#\/].*)?$/); return m ? m[1] : ""; };
+/* Dailymotion: بنقبل رابط الفيديو أو كود التضمين، ونطلّع رقم الفيديو ورقم المشغّل (Player ID) */
+const DMP = /^x[a-z0-9]{3,9}$/i;
+const dmParse = u => {
+  const s = String(u || "").slice(0, 800);
+  if (!/dailymotion\.com|dai\.ly/i.test(s)) return null;
+  const v = (s.match(/[?&]video=(x[a-z0-9]{4,10})(?![a-z0-9])/i) || s.match(/data-video=["']?(x[a-z0-9]{4,10})(?![a-z0-9])/i) || s.match(/dailymotion\.com\/(?:embed\/)?video\/(x[a-z0-9]{4,10})(?![a-z0-9])/i) || s.match(/dai\.ly\/(x[a-z0-9]{4,10})(?![a-z0-9])/i) || [])[1] || "";
+  const p = (s.match(/geo\.dailymotion\.com\/(?:libs\/)?player\/(x[a-z0-9]{3,9})\.(?:html|js)/i) || [])[1] || "";
+  return v ? {id: v.toLowerCase(), pl: p.toLowerCase()} : null;
+};
+const dmAskPl = () => {
+  const x = (prompt("الصق الـ Player ID بتاع Dailymotion (من Studio ثم Players). هيتحفظ ومش هيتطلب تاني.") || "").trim();
+  const m = x.match(/player\/(x[a-z0-9]{3,9})\.(?:js|html)/i) || x.match(/^(x[a-z0-9]{3,9})$/i);
+  return m ? m[1].toLowerCase() : "";
+};
 const mc = p => { const n = (p.media || []).length + (!p.media && p.url ? 1 : 0); return n ? n + " ملف" : "لسه فاضي"; };
 
 const tms = t => t && t.toMillis ? t.toMillis() : 0;
@@ -446,7 +460,7 @@ ${vis.map(l => `<div class="card" style="margin-top:14px"><b>${esc(l.title)}</b>
     const p = l.parts[i];
     let media = p.media ? [...p.media] : (p.url ? [{u: p.url, t: "link", n: "رابط"}] : []);
     const persist = async () => { const ps = [...l.parts]; const {url, ...rest} = ps[i]; ps[i] = {...rest, media}; await save(l, {parts: ps}); };
-    const TL = {video: "فيديو", yt: "فيديو يوتيوب", pdf: "PDF", link: "رابط (قديم)"};
+    const TL = {video: "فيديو", yt: "فيديو يوتيوب", dm: "فيديو Dailymotion", pdf: "PDF", link: "رابط (قديم)"};
     const loadMon = async () => {
       const box = $("#mn", el); if (!box) return;
       try {
@@ -461,9 +475,9 @@ ${vis.map(l => `<div class="card" style="margin-top:14px"><b>${esc(l.title)}</b>
     };
     const draw = () => {
       el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع للمحاضرة</button><h2 class="h" style="margin-top:10px">${esc(p.title)}</h2>
-<div id="ml">${media.length ? media.map((m, k) => `<div class="item lrow"><span class="ic">${ic(m.t === "video" || m.t === "yt" ? "vid" : "doc")}</span><div class="lt"><b>${esc(m.n || "ملف")}</b><small>${TL[m.t] || ""}</small></div><a class="btn s sm" style="text-decoration:none" href="${esc(m.u)}" target="_blank" rel="noopener">معاينة</a><button class="ab" type="button" data-d="${k}" aria-label="مسح">${ic("trash", 18)}</button></div>`).join("") : '<p class="muted center">لسه مفيش محتوى. ارفع فيديو أو PDF.</p>'}</div>
+<div id="ml">${media.length ? media.map((m, k) => `<div class="item lrow"><span class="ic">${ic(m.t === "video" || m.t === "yt" || m.t === "dm" ? "vid" : "doc")}</span><div class="lt"><b>${esc(m.n || "ملف")}</b><small>${TL[m.t] || ""}</small></div><a class="btn s sm" style="text-decoration:none" href="${esc(m.u)}" target="_blank" rel="noopener">معاينة</a><button class="ab" type="button" data-d="${k}" aria-label="مسح">${ic("trash", 18)}</button></div>`).join("") : '<p class="muted center">لسه مفيش محتوى. ارفع فيديو أو PDF.</p>'}</div>
 <div class="roles three" style="margin-top:12px"><button type="button" data-n="video">${ic("vid", 22)}<span>ارفع فيديو</span></button><button type="button" data-n="vlink">${ic("vid", 22)}<span>رابط فيديو</span></button><button type="button" data-n="pdf">${ic("doc", 22)}<span>ارفع PDF</span></button></div>
-<p class="muted small">الفيديو المرفوع لحد 100 ميجا والـ PDF لحد 10 ميجا. رابط الفيديو لازم يكون يوتيوب أو mp4 مباشر، وبيتشغّل جوا المنصة. في الحالتين الجزء بيتحسب للطالب لما يشاهد 90% منه فعلياً.</p></div>
+<p class="muted small">الفيديو المرفوع لحد 100 ميجا والـ PDF لحد 10 ميجا. رابط الفيديو لازم يكون يوتيوب أو Dailymotion أو mp4 مباشر، وبيتشغّل جوا المنصة. في الحالتين الجزء بيتحسب للطالب لما يشاهد 90% منه فعلياً.</p></div>
 <div class="card" style="margin-top:14px"><h2 class="h">متابعة الطلاب</h2><div id="mn"><p class="muted center">جاري التحميل…</p></div></div>`;
       $("#bk", el).onclick = () => lecture(l);
       el.querySelectorAll("[data-d]").forEach(b => b.onclick = async () => {
@@ -477,11 +491,20 @@ ${vis.map(l => `<div class="card" style="margin-top:14px"><b>${esc(l.title)}</b>
         try {
           const k = b.dataset.n; let r;
           if (k === "vlink") {
-            const u = (prompt("الصق رابط الفيديو (يوتيوب أو رابط mp4 مباشر يبدأ بـ https)") || "").trim(); if (!u) return;
+            const u = (prompt("الصق رابط الفيديو (يوتيوب أو Dailymotion أو رابط mp4 مباشر يبدأ بـ https)") || "").trim(); if (!u) return;
             const y = ytId(u);
+            const dm = y ? null : dmParse(u);
             if (y) r = [{t: "yt", id: y, u, n: "فيديو"}];
+            else if (dm) {
+              let pl = dm.pl;
+              if (!pl) { try { pl = localStorage.getItem("dmPlayer") || ""; } catch (e) {} }
+              if (!DMP.test(pl)) pl = dmAskPl();
+              if (!pl) return toast("محتاجين Player ID صحيح من Dailymotion");
+              try { localStorage.setItem("dmPlayer", pl); } catch (e) {}
+              r = [{t: "dm", id: dm.id, pl, u: "https://www.dailymotion.com/video/" + dm.id, n: "فيديو"}];
+            }
             else if (/^https:\/\/.+\.(mp4|webm|m4v)(\?.*)?$/i.test(u)) r = [{t: "video", u, x: 1, n: "فيديو"}];
-            else return toast("الرابط لازم يكون فيديو يوتيوب أو mp4 مباشر");
+            else return toast("الرابط لازم يكون فيديو يوتيوب أو Dailymotion أو mp4 مباشر");
           } else r = await pickUpload({kinds: [k], max: 1});
           if (!r.length) return;
           media = [...media, ...r]; await persist(); toast("تمت الإضافة");

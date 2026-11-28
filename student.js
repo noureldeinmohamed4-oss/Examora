@@ -82,7 +82,7 @@ function track(v, init, on){
   return {frac: () => isFinite(v.duration) && v.duration > 0 ? Math.min(1, cov() / v.duration) : 0, flat: () => r.flatMap(x => [Math.round(x[0] * 10) / 10, Math.round(x[1] * 10) / 10])};
 }
 
-const okMedia = m => !m ? false : m.t === "yt" ? /^[A-Za-z0-9_-]{11}$/.test(m.id || "") : m.t === "video" ? (isCl(m.u) || !!(m.x && /^https:\/\//.test(m.u || ""))) : m.t === "pdf" ? isCl(m.u) : m.t === "link" ? /^https?:\/\//.test(m.u || "") : false;
+const okMedia = m => !m ? false : m.t === "yt" ? /^[A-Za-z0-9_-]{11}$/.test(m.id || "") : m.t === "dm" ? (/^x[a-z0-9]{4,10}$/i.test(m.id || "") && /^x[a-z0-9]{3,9}$/i.test(m.pl || "")) : m.t === "video" ? (isCl(m.u) || !!(m.x && /^https:\/\//.test(m.u || ""))) : m.t === "pdf" ? isCl(m.u) : m.t === "link" ? /^https?:\/\//.test(m.u || "") : false;
 let ytp = null;
 const ytReady = () => ytp || (ytp = new Promise((ok, no) => {
   if (window.YT && window.YT.Player) return ok();
@@ -92,6 +92,78 @@ const ytReady = () => ytp || (ytp = new Promise((ok, no) => {
   document.head.appendChild(sc);
   setTimeout(() => { if (!(window.YT && window.YT.Player)) { ytp = null; no(new Error("yt")); } }, 12000);
 }));
+let dmp = null;
+/* بنحمّل مكتبة Dailymotion مرة واحدة (بمعرّف المشغّل Player ID) وبنستنى لحد ما تجهز */
+const dmReady = pid => dmp || (dmp = new Promise((ok, no) => {
+  const have = () => !!(window.dailymotion && typeof window.dailymotion.createPlayer === "function");
+  if (have()) return ok();
+  if (!/^x[a-z0-9]{3,9}$/i.test(pid || "")) { dmp = null; return no(new Error("dm")); }
+  let done = false, iv = 0;
+  const fin = good => { if (done) return; done = true; clearInterval(iv); if (!good) dmp = null; good ? ok() : no(new Error("dm")); };
+  if (window.dailymotion === undefined) window.dailymotion = {onScriptLoaded: () => fin(true)};
+  const sc = document.createElement("script");
+  sc.src = "https://geo.dailymotion.com/libs/player/" + pid + ".js"; sc.async = true;
+  sc.onerror = () => fin(false);
+  document.head.appendChild(sc);
+  const t0 = Date.now();
+  iv = setInterval(() => { if (have()) fin(true); else if (Date.now() - t0 > 12000) fin(false); }, 150);
+}));
+/* غلاف على مشغّل Dailymotion بنفس دوال مشغّل يوتيوب (getCurrentTime وغيرها)، عشان نفس الأزرار والتتبع يشتغلوا من غير تكرار.
+   cb = {state(code, ad), error(msg), tap()}. الأكواد: 1 شغّال، 2 واقف، 0 خلص، 3 تحميل أو إعلان، -1 لسه ما بدأش */
+function makeDM(pid, vid, host, cb){
+  const S = {t: 0, d: 0, at: Date.now(), playing: false, ad: false, rate: 1, vol: 1, prev: 1, muted: false, ended: false, started: false, buf: false};
+  let P = null, dead = false, poll = 0, lc = null;
+  const code = () => S.ad ? 3 : S.playing ? 1 : S.ended ? 0 : S.started ? (S.buf ? 3 : 2) : -1;
+  const emit = () => { const c = code() + (S.ad ? "a" : ""); if (c === lc) return; lc = c; try { cb.state(code(), S.ad); } catch (e) {} };
+  const sync = s => {
+    if (dead || !s || typeof s !== "object") return;
+    if (typeof s.videoTime === "number") { S.t = s.videoTime; S.at = Date.now(); }
+    if (s.videoDuration > 0) S.d = s.videoDuration;
+    if ("adIsPlaying" in s) S.ad = !!s.adIsPlaying;
+    if ("playerIsPlaying" in s) S.playing = !!s.playerIsPlaying && !S.ad;
+    if (S.playing) { S.started = true; S.ended = false; }
+    if (s.playerIsReplayScreen) S.ended = true;
+    if ("playerIsBuffering" in s) S.buf = !!s.playerIsBuffering;
+    if (s.playerPlaybackSpeed > 0) S.rate = s.playerPlaybackSpeed;
+    if (typeof s.playerVolume === "number") S.vol = s.playerVolume;
+    if (typeof s.playerIsMuted === "boolean") S.muted = s.playerIsMuted;
+    emit();
+  };
+  const pull = () => { try { P.getState().then(sync, () => {}); } catch (e) {} };
+  const h = s => { if (s && typeof s === "object") sync(s); else pull(); };
+  const setVol = n => { try { P.setVolume(n); } catch (e) {} };
+  const A = {
+    getCurrentTime: () => S.playing ? Math.min(S.d > 0 ? S.d : 1e9, S.t + (Date.now() - S.at) / 1000 * S.rate) : S.t,
+    getDuration: () => S.d,
+    getPlayerState: () => S.ad ? 3 : S.playing ? 1 : S.ended ? 0 : S.started ? 2 : -1,
+    getPlaybackRate: () => S.rate,
+    playVideo: () => { if (!P) return; const was = S.ended; S.ended = false; if (was) { try { P.seek(0); } catch (e) {} } try { P.play(); } catch (e) {} },
+    pauseVideo: () => { try { P && P.pause(); } catch (e) {} },
+    seekTo: t => { if (!P) return; S.t = Math.max(0, t); S.at = Date.now(); S.ended = false; try { P.seek(S.t); } catch (e) {} },
+    setPlaybackRate: r => { S.rate = r; try { P && P.setPlaybackSpeed(r); } catch (e) {} },
+    isMuted: () => S.muted || S.vol === 0,
+    getVolume: () => Math.round(S.vol * 100),
+    setVolume: n => { S.vol = Math.max(0, Math.min(1, n / 100)); if (S.vol > 0) S.prev = S.vol; setVol(S.vol); },
+    mute: () => { if (S.vol > 0) S.prev = S.vol; S.vol = 0; S.muted = true; setVol(0); try { P && P.setMute && P.setMute(true); } catch (e) {} },
+    unMute: () => { S.muted = false; S.vol = S.prev || 1; setVol(S.vol); try { P && P.setMute && P.setMute(false); } catch (e) {} },
+    destroy: () => { dead = true; clearInterval(poll); try { P && P.destroy && P.destroy(); } catch (e) {} }
+  };
+  window.dailymotion.createPlayer(host, {video: vid, player: pid}).then(p => {
+    if (dead) { try { p.destroy && p.destroy(); } catch (e) {} return; }
+    P = p;
+    const ev = window.dailymotion.events || {};
+    const on = (n, f) => { try { if (ev[n]) p.on(ev[n], f); } catch (e) {} };
+    ["VIDEO_TIMECHANGE", "VIDEO_PLAY", "VIDEO_PLAYING", "VIDEO_PAUSE", "VIDEO_SEEKEND", "VIDEO_BUFFERING", "VIDEO_START", "PLAYER_START", "AD_START", "AD_PLAY", "AD_PAUSE", "AD_END", "PLAYER_VOLUMECHANGE", "PLAYER_PLAYBACKSPEEDCHANGE"].forEach(n => on(n, h));
+    on("VIDEO_END", s => { h(s); S.ended = true; S.playing = false; emit(); });
+    on("PLAYER_END", () => { S.ended = true; S.playing = false; emit(); });
+    on("PLAYER_ERROR", () => { pull(); setTimeout(() => { if (!dead && !S.playing && !S.ad) cb.error("تعذّر تشغيل الفيديو"); }, 1500); });
+    poll = setInterval(pull, 1000);
+    pull();
+    try { p.play(); } catch (e) {}
+    setTimeout(() => { if (!dead && !S.started && !S.playing && !S.ad) cb.tap(); }, 5000);
+  }).catch(() => { if (!dead) cb.error("تعذّر تشغيل الفيديو. اتأكد إن الفيديو عام وإن معرّف المشغّل صحيح"); });
+  return A;
+}
 function trackYT(p, init, on){
   let r = merge(Array.from({length: Math.floor((init || []).length / 2)}, (_, i) => [init[2 * i], init[2 * i + 1]])), last = null;
   const cov = () => r.reduce((s, x) => s + (x[1] - x[0]), 0);
@@ -213,7 +285,7 @@ export async function renderStudent(el, uid, d){
     const backE = () => teacher(l, []), backH = () => teacher(l, ["S"]), backA = () => teacher(l, ["A"]);
     const explain = p => {
       const items = (p.media || (p.url ? [{u: p.url, t: "link", n: "رابط"}] : [])).filter(okMedia);
-      const vidN = items.filter(m => m.t === "video" || m.t === "yt").length;
+      const vidN = items.filter(m => m.t === "video" || m.t === "yt" || m.t === "dm").length;
       const trk = [], uiT = [], w = wat[p.id] || {};
       let dirty = false, tm = null, dead = false;
       const persist = fin => {
@@ -235,19 +307,21 @@ export async function renderStudent(el, uid, d){
       const vis = () => { if (document.hidden) persist(); };
       const leave = () => { dead = true; clearInterval(tm); uiT.forEach(clearInterval); document.removeEventListener("visibilitychange", vis); trk.forEach(t => { try { t.tr.stop && t.tr.stop(); t.pl && t.pl.destroy(); } catch (e) {} }); return persist(); };
       const hasVid = vidN > 0, canFs = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
-      el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع</button><h2 class="h" style="margin-top:10px">${esc(p.title)}</h2>${items.length ? items.map((m, i) => m.t === "video" ? `<div class="item"><b>${esc(nmv(m))}</b><video class="vp" controls playsinline preload="metadata" src="${esc(m.u)}" data-v="${i}"></video><div class="bar"><i id="b${i}"></i></div><small class="muted" id="t${i}"></small></div>` : m.t === "yt" ? `<div class="item"><b>${esc(nmv(m))}</b><div class="ytbox" id="yx${i}"><div class="ytw" id="yw${i}"><button class="ytstart" type="button" id="ys${i}">${YL}<span class="ytpb">${YI.play}</span><span class="yls">ابدأ المشاهدة</span></button></div><div class="ytc" id="yc${i}" hidden><div class="ytk"><span class="ytt" id="tc${i}">0:00</span><input class="ytsk" id="sk${i}" type="range" min="0" max="1000" step="1" value="0" aria-label="موضع الفيديو"><span class="ytt" id="td${i}">0:00</span></div><div class="ytr"><button class="ytp" type="button" id="pp${i}" aria-label="تشغيل">${YI.play}</button><button class="ytb" type="button" id="rw${i}" aria-label="رجوع 10 ثواني">${YI.back}10</button><button class="ytb" type="button" id="fw${i}" aria-label="تقديم 10 ثواني">10${YI.fwd}</button><button class="ytb" type="button" id="vm${i}" aria-label="كتم الصوت">${YI.vol}</button><input class="ytvl" id="vl${i}" type="range" min="0" max="100" step="5" value="100" aria-label="مستوى الصوت"><select class="plain ytsp" id="rt${i}" aria-label="السرعة"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select>${canFs ? `<button class="ytb ytf" type="button" id="fs${i}" aria-label="ملء الشاشة">${YI.max}</button>` : ""}</div></div></div><div class="bar yb"><i id="b${i}"></i><u class="ytmk"></u></div><small class="muted" id="t${i}"></small></div>` : `<div class="item"><a class="btn s sm" style="text-decoration:none" href="${esc(m.u)}" target="_blank" rel="noopener">${m.t === "pdf" ? "فتح الملف (PDF)" : "فتح الرابط"}${m.n ? " · " + esc(m.n) : ""}</a></div>`).join("") : '<p class="muted center">المدرس لسه ما رفعش المحتوى.</p>'}<p id="st" class="muted small">${prog[p.id] ? "✓ تم احتساب الجزء ده" : hasVid ? "الجزء بيتحسب لما تشاهد 90% من الفيديو فعلياً. التقديم مش بيتحسب." : ""}</p>${!hasVid && items.length && !prog[p.id] ? '<button id="dn" class="btn p full" type="button">تم</button>' : ""}</div>`;
+      el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع</button><h2 class="h" style="margin-top:10px">${esc(p.title)}</h2>${items.length ? items.map((m, i) => m.t === "video" ? `<div class="item"><b>${esc(nmv(m))}</b><video class="vp" controls playsinline preload="metadata" src="${esc(m.u)}" data-v="${i}"></video><div class="bar"><i id="b${i}"></i></div><small class="muted" id="t${i}"></small></div>` : (m.t === "yt" || m.t === "dm") ? `<div class="item"><b>${esc(nmv(m))}</b><div class="ytbox" id="yx${i}"><div class="ytw" id="yw${i}"><button class="ytstart" type="button" id="ys${i}">${YL}<span class="ytpb">${YI.play}</span><span class="yls">ابدأ المشاهدة</span></button></div><div class="ytc" id="yc${i}" hidden><div class="ytk"><span class="ytt" id="tc${i}">0:00</span><input class="ytsk" id="sk${i}" type="range" min="0" max="1000" step="1" value="0" aria-label="موضع الفيديو"><span class="ytt" id="td${i}">0:00</span></div><div class="ytr"><button class="ytp" type="button" id="pp${i}" aria-label="تشغيل">${YI.play}</button><button class="ytb" type="button" id="rw${i}" aria-label="رجوع 10 ثواني">${YI.back}10</button><button class="ytb" type="button" id="fw${i}" aria-label="تقديم 10 ثواني">10${YI.fwd}</button><button class="ytb" type="button" id="vm${i}" aria-label="كتم الصوت">${YI.vol}</button><input class="ytvl" id="vl${i}" type="range" min="0" max="100" step="5" value="100" aria-label="مستوى الصوت"><select class="plain ytsp" id="rt${i}" aria-label="السرعة"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select>${canFs ? `<button class="ytb ytf" type="button" id="fs${i}" aria-label="ملء الشاشة">${YI.max}</button>` : ""}</div></div></div><div class="bar yb"><i id="b${i}"></i><u class="ytmk"></u></div><small class="muted" id="t${i}"></small></div>` : `<div class="item"><a class="btn s sm" style="text-decoration:none" href="${esc(m.u)}" target="_blank" rel="noopener">${m.t === "pdf" ? "فتح الملف (PDF)" : "فتح الرابط"}${m.n ? " · " + esc(m.n) : ""}</a></div>`).join("") : '<p class="muted center">المدرس لسه ما رفعش المحتوى.</p>'}<p id="st" class="muted small">${prog[p.id] ? "✓ تم احتساب الجزء ده" : hasVid ? "الجزء بيتحسب لما تشاهد 90% من الفيديو فعلياً. التقديم مش بيتحسب." : ""}</p>${!hasVid && items.length && !prog[p.id] ? '<button id="dn" class="btn p full" type="button">تم</button>' : ""}</div>`;
       el.querySelectorAll("video[data-v]").forEach(v => { const i = +v.dataset.v; trk.push({i, tr: track(v, w[i], paint)}); v.addEventListener("loadedmetadata", () => paint(false)); });
-      const yts = items.map((m, i) => ({m, i})).filter(x => x.m.t === "yt");
-      if (yts.length) ytReady().catch(() => {});
+      const yts = items.map((m, i) => ({m, i})).filter(x => x.m.t === "yt" || x.m.t === "dm");
+      if (yts.some(x => x.m.t === "yt")) ytReady().catch(() => {});
+      const dm0 = yts.find(x => x.m.t === "dm"); if (dm0) dmReady(dm0.m.pl).catch(() => {});
       yts.forEach(({m, i}) => {
         const sb = $("#ys" + i, el);
         sb.onclick = () => {
           sb.disabled = true; const lb = sb.querySelector(".yls"); if (lb) lb.textContent = "جاري التحميل…";
-          ytReady().then(() => {
+          (m.t === "dm" ? dmReady(m.pl) : ytReady()).then(() => {
             if (dead) return;
             const COV = {
               load: () => YL + '<span>جاري التحميل…</span><i class="ysp"></i>',
               end: () => YL + '<span>انتهى الفيديو</span>' + (prog[p.id] ? '<small>✓ تم احتساب الجزء</small>' : '') + '<span class="yrp">' + YI.replay + 'إعادة المشاهدة</span>',
+              tap: () => YL + '<span class="ytpb">' + YI.play + '</span><span>اضغط لبدء التشغيل</span>',
               err: msg => '<span class="yer">' + YI.alert + '</span><span>' + esc(msg) + '</span><small class="yh">بلّغ المدرس عشان يغيّر الفيديو</small>'
             };
             $("#yw" + i, el).innerHTML = '<div id="y' + i + '"></div><div class="ytpz" id="yz' + i + '" hidden><div class="ytbd t"></div><div class="ytbd b"></div><span class="ytpb">' + YI.play + '</span></div><div class="ytmt" id="ym' + i + '" hidden>' + esc(p.title) + '</div><div class="ytcv" id="yv' + i + '">' + COV.load() + '</div>';
@@ -255,14 +329,20 @@ export async function renderStudent(el, uid, d){
             const setCv = (on, html) => { const v = $("#yv" + i, el); if (!v) return; v.hidden = !on; if (html != null) v.innerHTML = html; };
             const topMask = on => { const v = $("#ym" + i, el); if (v) v.hidden = !on; };
             const pz = on => { const v = $("#yz" + i, el); if (v) v.hidden = !on; };
-            const pl = new window.YT.Player("y" + i, {width: "100%", height: "100%", videoId: m.id, playerVars: {autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, iv_load_policy: 3, cc_load_policy: 0, playsinline: 1, origin: location.origin}, events: {onReady: e => { try { e.target.playVideo(); } catch (er) {} }, onError: e => { clearTimeout(tmo); topMask(false); pz(false); const yc0 = $("#yc" + i, el); if (yc0) yc0.hidden = true; setCv(true, COV.err(YERR[e.data] || "تعذّر تشغيل الفيديو")); }, onStateChange: e => {
-              const st = e.data, b = $("#pp" + i, el); if (b) { b.innerHTML = st === 1 ? YI.pause : YI.play; b.setAttribute("aria-label", st === 1 ? "إيقاف" : "تشغيل"); }
+            const onSt = (st, ad) => {
+              const b = $("#pp" + i, el); if (b) { b.innerHTML = st === 1 ? YI.pause : YI.play; b.setAttribute("aria-label", st === 1 ? "إيقاف" : "تشغيل"); }
+              const wv = $("#yw" + i, el); if (wv) wv.classList.toggle("dmad", !!ad);
+              if (ad) { clearTimeout(tmo); topMask(false); pz(false); setCv(false); return; }
               if (st === 1) { started = true; setCv(false); pz(false); topMask(true); clearTimeout(tmo); tmo = setTimeout(() => topMask(false), 6000); }
               else if (st === 3) { if (!started) setCv(true, COV.load()); }
               else if (st === 0) { clearTimeout(tmo); topMask(false); pz(false); setCv(true, COV.end()); }
               else if (st === 2) { clearTimeout(tmo); topMask(false); setCv(false); pz(true); }
               else if (!started) setCv(true, COV.load());
-            }}});
+            };
+            const onErr = msg => { clearTimeout(tmo); topMask(false); pz(false); const yc0 = $("#yc" + i, el); if (yc0) yc0.hidden = true; setCv(true, COV.err(msg || "تعذّر تشغيل الفيديو")); };
+            const pl = m.t === "dm"
+              ? makeDM(m.pl, m.id, "y" + i, {state: onSt, error: onErr, tap: () => { if (!started) setCv(true, COV.tap()); }})
+              : new window.YT.Player("y" + i, {width: "100%", height: "100%", videoId: m.id, playerVars: {autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, iv_load_policy: 3, cc_load_policy: 0, playsinline: 1, origin: location.origin}, events: {onReady: e => { try { e.target.playVideo(); } catch (er) {} }, onError: e => onErr(YERR[e.data] || "تعذّر تشغيل الفيديو"), onStateChange: e => onSt(e.data)}});
             const zz = $("#yz" + i, el); if (zz) zz.onclick = () => { try { pl.playVideo(); } catch (er) {} };
             const box = $("#yw" + i, el), tr = trackYT(pl, w[i], paint);
             const T = () => { try { return pl.getCurrentTime() || 0; } catch (er) { return 0; } };
@@ -276,13 +356,26 @@ export async function renderStudent(el, uid, d){
             g("pp").onclick = () => { try { pl.getPlayerState() === 1 ? pl.pauseVideo() : pl.playVideo(); } catch (e) {} };
             g("rw").onclick = () => seek(T() - 10);
             g("fw").onclick = () => seek(T() + 10);
-            g("rt").onchange = e => { try { pl.setPlaybackRate(+e.target.value); } catch (er) {} };
+            g("rt").onchange = e => { try { pl.setPlaybackRate(+e.target.value); } catch (er) {} e.target.blur(); };
+            /* في ملء الشاشة الأزرار بتختفي بعد 3 ثواني من آخر لمس وهو شغّال، واللمس على الفيديو بيظهرها ويخفيها */
+            const bx = $("#yx" + i, el), isFs = () => (document.fullscreenElement || document.webkitFullscreenElement) === bx;
+            let lastAct = Date.now();
+            const act = () => { lastAct = Date.now(); bx.classList.remove("ytidle"); };
+            bx.addEventListener("pointermove", act, {passive: true});
+            bx.addEventListener("keydown", act);
+            bx.addEventListener("pointerdown", e => {
+              const onVid = !!e.target.closest(".ytw") && !e.target.closest(".ytcv, .ytpz, .ytstart");
+              let ps = -1; try { ps = pl.getPlayerState(); } catch (er) {}
+              if (isFs() && onVid && ps === 1 && !bx.classList.contains("ytidle")) bx.classList.add("ytidle"); else act();
+            });
             /* شريط التقدّم: السحب بيحرّك الفيديو بس، ومبيتحسبش مشاهدة (tr.skip) */
             const sk = g("sk"), tc = g("tc"), td = g("td"), vm = g("vm"), vl = g("vl");
             let drag = false, dt = 0, lastOff = null;
             const setP = (el2, f) => el2.style.setProperty("--p", (f * 100) + "%");
             const ui = () => {
               if (!sk.isConnected) return false;
+              if (!isFs()) bx.classList.remove("ytidle");
+              else { let ps = -1; try { ps = pl.getPlayerState(); } catch (er) {} if (ps !== 1 || drag || document.activeElement === g("rt")) bx.classList.remove("ytidle"); else if (Date.now() - lastAct > 3000) bx.classList.add("ytidle"); }
               const d = D();
               td.textContent = fmtT(d);
               if (!drag) { const t = T(), f = d > 0 ? Math.min(1, t / d) : 0; tc.textContent = fmtT(t); sk.value = Math.round(f * 1000); setP(sk, f); }
