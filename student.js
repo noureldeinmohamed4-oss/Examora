@@ -14,9 +14,12 @@ const YI = {
   fwd: YS('<path d="M15 14l4 -4l-4 -4"/><path d="M19 10h-11a4 4 0 1 0 0 8h1"/>', 18),
   max: YS('<path d="M4 8v-2a2 2 0 0 1 2 -2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2 -2v-2"/>', 18),
   replay: YS('<path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/>', 16),
-  alert: YS('<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M12 8v4"/><path d="M12 16h.01"/>', 30)
+  alert: YS('<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M12 8v4"/><path d="M12 16h.01"/>', 30),
+  vol: YS('<path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/>', 20),
+  mute: YS('<path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/><path d="M16 10l4 4m0 -4l-4 4"/>', 20)
 };
 const YL = '<span class="yl">E</span>';
+const fmtT = s => { s = Math.max(0, Math.floor(+s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
 /* بصمة باسم الطالب ورقمه فوق الفيديو: شفّافة ومتحرّكة. بتردع التسريب لأن أي تسجيل شاشة هيطلع فيه صاحبه */
 function addWm(box, html){
   if (!box || !html) return;
@@ -28,6 +31,31 @@ function addWm(box, html){
   const place = () => sp.forEach((s, k) => { const p = 5 + Math.random() * 90; s.style.left = p + "%"; s.style.transform = "translateX(-" + p + "%)"; s.style.top = (k * 33 + 4 + Math.random() * 24) + "%"; });
   place();
   const id = setInterval(() => { if (!w.isConnected) return clearInterval(id); place(); }, 15000);
+}
+/* لو حد شال العلامة المائية أو خبّاها (من أدوات المتصفح): بنرجّعها فورًا وبنوقّف الفيديو */
+function guardWm(box, html, onTamper){
+  if (!box || !html) return;
+  addWm(box, html);
+  const bad = () => {
+    const w = box.querySelector(".vwm");
+    if (!w || !w.children.length) return true;
+    const c = getComputedStyle(w);
+    if (c.display === "none" || c.visibility === "hidden") return true;
+    return [...w.children].some(s => { const k = getComputedStyle(s); return k.display === "none" || k.visibility === "hidden" || +k.opacity < 0.05; });
+  };
+  let busy = false;
+  const check = () => {
+    if (busy) return;
+    if (!box.isConnected) { mo.disconnect(); return; }
+    if (!bad()) return;
+    busy = true;
+    const old = box.querySelector(".vwm"); if (old) old.remove();
+    addWm(box, html); onTamper();
+    setTimeout(() => { busy = false; }, 0);
+  };
+  const mo = new MutationObserver(check);
+  mo.observe(box, {childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"]});
+  const id = setInterval(() => { if (!box.isConnected) { clearInterval(id); mo.disconnect(); return; } check(); }, 3000);
 }
 const YERR = {2: "رابط الفيديو غير صحيح", 5: "حصلت مشكلة في تشغيل الفيديو، حاول تاني", 100: "الفيديو خاص أو محذوف", 101: "صاحب الفيديو مانع تشغيله هنا", 150: "صاحب الفيديو مانع تشغيله هنا", 153: "تعذّر تشغيل الفيديو، حاول تاني"};
 
@@ -75,7 +103,7 @@ function trackYT(p, init, on){
       last = t; on(false);
     } else if (last != null) { last = null; on(true); }
   }, 500);
-  return {frac: () => { let d = 0; try { d = p.getDuration(); } catch (e) {} return d > 0 ? Math.min(1, cov() / d) : 0; }, flat: () => r.flatMap(x => [Math.round(x[0] * 10) / 10, Math.round(x[1] * 10) / 10]), stop: () => clearInterval(timer)};
+  return {frac: () => { let d = 0; try { d = p.getDuration(); } catch (e) {} return d > 0 ? Math.min(1, cov() / d) : 0; }, flat: () => r.flatMap(x => [Math.round(x[0] * 10) / 10, Math.round(x[1] * 10) / 10]), stop: () => clearInterval(timer), skip: () => { last = null; }};
 }
 
 export async function renderStudent(el, uid, d){
@@ -186,7 +214,7 @@ export async function renderStudent(el, uid, d){
     const explain = p => {
       const items = (p.media || (p.url ? [{u: p.url, t: "link", n: "رابط"}] : [])).filter(okMedia);
       const vidN = items.filter(m => m.t === "video" || m.t === "yt").length;
-      const trk = [], w = wat[p.id] || {};
+      const trk = [], uiT = [], w = wat[p.id] || {};
       let dirty = false, tm = null, dead = false;
       const persist = fin => {
         if (!dirty && !fin) return Promise.resolve();
@@ -205,9 +233,9 @@ export async function renderStudent(el, uid, d){
         } else if (flush) persist();
       };
       const vis = () => { if (document.hidden) persist(); };
-      const leave = () => { dead = true; clearInterval(tm); document.removeEventListener("visibilitychange", vis); trk.forEach(t => { try { t.tr.stop && t.tr.stop(); t.pl && t.pl.destroy(); } catch (e) {} }); return persist(); };
+      const leave = () => { dead = true; clearInterval(tm); uiT.forEach(clearInterval); document.removeEventListener("visibilitychange", vis); trk.forEach(t => { try { t.tr.stop && t.tr.stop(); t.pl && t.pl.destroy(); } catch (e) {} }); return persist(); };
       const hasVid = vidN > 0, canFs = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
-      el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع</button><h2 class="h" style="margin-top:10px">${esc(p.title)}</h2>${items.length ? items.map((m, i) => m.t === "video" ? `<div class="item"><b>${esc(nmv(m))}</b><video class="vp" controls playsinline preload="metadata" src="${esc(m.u)}" data-v="${i}"></video><div class="bar"><i id="b${i}"></i></div><small class="muted" id="t${i}"></small></div>` : m.t === "yt" ? `<div class="item"><b>${esc(nmv(m))}</b><div class="ytw" id="yw${i}"><button class="ytstart" type="button" id="ys${i}">${YL}<span class="ytpb">${YI.play}</span><span class="yls">ابدأ المشاهدة</span></button></div><div class="ytc" id="yc${i}" hidden><button class="ytp" type="button" id="pp${i}" aria-label="تشغيل">${YI.play}</button><button class="ytb" type="button" id="rw${i}" aria-label="رجوع 10 ثواني">${YI.back}10</button><button class="ytb" type="button" id="fw${i}" aria-label="تقديم 10 ثواني">10${YI.fwd}</button><select class="plain ytsp" id="rt${i}" aria-label="السرعة"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select>${canFs ? `<button class="ytb ytf" type="button" id="fs${i}" aria-label="ملء الشاشة">${YI.max}</button>` : ""}</div><div class="bar yb"><i id="b${i}"></i><u class="ytmk"></u></div><small class="muted" id="t${i}"></small></div>` : `<div class="item"><a class="btn s sm" style="text-decoration:none" href="${esc(m.u)}" target="_blank" rel="noopener">${m.t === "pdf" ? "فتح الملف (PDF)" : "فتح الرابط"}${m.n ? " · " + esc(m.n) : ""}</a></div>`).join("") : '<p class="muted center">المدرس لسه ما رفعش المحتوى.</p>'}<p id="st" class="muted small">${prog[p.id] ? "✓ تم احتساب الجزء ده" : hasVid ? "الجزء بيتحسب لما تشاهد 90% من الفيديو فعلياً. التقديم مش بيتحسب." : ""}</p>${!hasVid && items.length && !prog[p.id] ? '<button id="dn" class="btn p full" type="button">تم</button>' : ""}</div>`;
+      el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع</button><h2 class="h" style="margin-top:10px">${esc(p.title)}</h2>${items.length ? items.map((m, i) => m.t === "video" ? `<div class="item"><b>${esc(nmv(m))}</b><video class="vp" controls playsinline preload="metadata" src="${esc(m.u)}" data-v="${i}"></video><div class="bar"><i id="b${i}"></i></div><small class="muted" id="t${i}"></small></div>` : m.t === "yt" ? `<div class="item"><b>${esc(nmv(m))}</b><div class="ytbox" id="yx${i}"><div class="ytw" id="yw${i}"><button class="ytstart" type="button" id="ys${i}">${YL}<span class="ytpb">${YI.play}</span><span class="yls">ابدأ المشاهدة</span></button></div><div class="ytc" id="yc${i}" hidden><div class="ytk"><span class="ytt" id="tc${i}">0:00</span><input class="ytsk" id="sk${i}" type="range" min="0" max="1000" step="1" value="0" aria-label="موضع الفيديو"><span class="ytt" id="td${i}">0:00</span></div><div class="ytr"><button class="ytp" type="button" id="pp${i}" aria-label="تشغيل">${YI.play}</button><button class="ytb" type="button" id="rw${i}" aria-label="رجوع 10 ثواني">${YI.back}10</button><button class="ytb" type="button" id="fw${i}" aria-label="تقديم 10 ثواني">10${YI.fwd}</button><button class="ytb" type="button" id="vm${i}" aria-label="كتم الصوت">${YI.vol}</button><input class="ytvl" id="vl${i}" type="range" min="0" max="100" step="5" value="100" aria-label="مستوى الصوت"><select class="plain ytsp" id="rt${i}" aria-label="السرعة"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select>${canFs ? `<button class="ytb ytf" type="button" id="fs${i}" aria-label="ملء الشاشة">${YI.max}</button>` : ""}</div></div></div><div class="bar yb"><i id="b${i}"></i><u class="ytmk"></u></div><small class="muted" id="t${i}"></small></div>` : `<div class="item"><a class="btn s sm" style="text-decoration:none" href="${esc(m.u)}" target="_blank" rel="noopener">${m.t === "pdf" ? "فتح الملف (PDF)" : "فتح الرابط"}${m.n ? " · " + esc(m.n) : ""}</a></div>`).join("") : '<p class="muted center">المدرس لسه ما رفعش المحتوى.</p>'}<p id="st" class="muted small">${prog[p.id] ? "✓ تم احتساب الجزء ده" : hasVid ? "الجزء بيتحسب لما تشاهد 90% من الفيديو فعلياً. التقديم مش بيتحسب." : ""}</p>${!hasVid && items.length && !prog[p.id] ? '<button id="dn" class="btn p full" type="button">تم</button>' : ""}</div>`;
       el.querySelectorAll("video[data-v]").forEach(v => { const i = +v.dataset.v; trk.push({i, tr: track(v, w[i], paint)}); v.addEventListener("loadedmetadata", () => paint(false)); });
       const yts = items.map((m, i) => ({m, i})).filter(x => x.m.t === "yt");
       if (yts.length) ytReady().catch(() => {});
@@ -227,7 +255,7 @@ export async function renderStudent(el, uid, d){
             const setCv = (on, html) => { const v = $("#yv" + i, el); if (!v) return; v.hidden = !on; if (html != null) v.innerHTML = html; };
             const topMask = on => { const v = $("#ym" + i, el); if (v) v.hidden = !on; };
             const pz = on => { const v = $("#yz" + i, el); if (v) v.hidden = !on; };
-            const pl = new window.YT.Player("y" + i, {width: "100%", height: "100%", videoId: m.id, playerVars: {autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, iv_load_policy: 3, cc_load_policy: 0, playsinline: 1, origin: location.origin}, events: {onReady: e => { try { e.target.playVideo(); } catch (er) {} }, onError: e => { clearTimeout(tmo); topMask(false); pz(false); setCv(true, COV.err(YERR[e.data] || "تعذّر تشغيل الفيديو")); }, onStateChange: e => {
+            const pl = new window.YT.Player("y" + i, {width: "100%", height: "100%", videoId: m.id, playerVars: {autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, iv_load_policy: 3, cc_load_policy: 0, playsinline: 1, origin: location.origin}, events: {onReady: e => { try { e.target.playVideo(); } catch (er) {} }, onError: e => { clearTimeout(tmo); topMask(false); pz(false); const yc0 = $("#yc" + i, el); if (yc0) yc0.hidden = true; setCv(true, COV.err(YERR[e.data] || "تعذّر تشغيل الفيديو")); }, onStateChange: e => {
               const st = e.data, b = $("#pp" + i, el); if (b) { b.innerHTML = st === 1 ? YI.pause : YI.play; b.setAttribute("aria-label", st === 1 ? "إيقاف" : "تشغيل"); }
               if (st === 1) { started = true; setCv(false); pz(false); topMask(true); clearTimeout(tmo); tmo = setTimeout(() => topMask(false), 6000); }
               else if (st === 3) { if (!started) setCv(true, COV.load()); }
@@ -236,16 +264,42 @@ export async function renderStudent(el, uid, d){
               else if (!started) setCv(true, COV.load());
             }}});
             const zz = $("#yz" + i, el); if (zz) zz.onclick = () => { try { pl.playVideo(); } catch (er) {} };
-            wmLabel().then(h => addWm($("#yw" + i, el), h));
-            trk.push({i, tr: trackYT(pl, w[i], paint), pl});
+            const box = $("#yw" + i, el), tr = trackYT(pl, w[i], paint);
+            const T = () => { try { return pl.getCurrentTime() || 0; } catch (er) { return 0; } };
+            const D = () => { try { return pl.getDuration() || 0; } catch (er) { return 0; } };
+            const seek = t => { try { pl.seekTo(Math.max(0, t), true); } catch (er) {} tr.skip(); };
+            wmLabel().then(h => guardWm(box, h, () => { try { pl.pauseVideo(); } catch (er) {} }));
+            trk.push({i, tr, pl});
             const cv = $("#yv" + i, el); if (cv) cv.onclick = () => { try { pl.playVideo(); } catch (er) {} };
             $("#yc" + i, el).hidden = false;
             const g = id => $("#" + id + i, el);
             g("pp").onclick = () => { try { pl.getPlayerState() === 1 ? pl.pauseVideo() : pl.playVideo(); } catch (e) {} };
-            g("rw").onclick = () => { try { pl.seekTo(Math.max(0, pl.getCurrentTime() - 10), true); } catch (e) {} };
-            g("fw").onclick = () => { try { pl.seekTo(pl.getCurrentTime() + 10, true); } catch (e) {} };
+            g("rw").onclick = () => seek(T() - 10);
+            g("fw").onclick = () => seek(T() + 10);
             g("rt").onchange = e => { try { pl.setPlaybackRate(+e.target.value); } catch (er) {} };
-            const fs = g("fs"); if (fs) fs.onclick = () => { const x = $("#yw" + i, el), f = x.requestFullscreen || x.webkitRequestFullscreen; if (f) f.call(x); };
+            /* شريط التقدّم: السحب بيحرّك الفيديو بس، ومبيتحسبش مشاهدة (tr.skip) */
+            const sk = g("sk"), tc = g("tc"), td = g("td"), vm = g("vm"), vl = g("vl");
+            let drag = false, dt = 0, lastOff = null;
+            const setP = (el2, f) => el2.style.setProperty("--p", (f * 100) + "%");
+            const ui = () => {
+              if (!sk.isConnected) return false;
+              const d = D();
+              td.textContent = fmtT(d);
+              if (!drag) { const t = T(), f = d > 0 ? Math.min(1, t / d) : 0; tc.textContent = fmtT(t); sk.value = Math.round(f * 1000); setP(sk, f); }
+              let mu = false, v = 100; try { mu = pl.isMuted(); v = pl.getVolume(); } catch (er) {}
+              const off = mu || v === 0;
+              if (off !== lastOff) { lastOff = off; vm.innerHTML = off ? YI.mute : YI.vol; vm.setAttribute("aria-label", off ? "تشغيل الصوت" : "كتم الصوت"); }
+              if (document.activeElement !== vl) { vl.value = off ? 0 : v; setP(vl, vl.value / 100); }
+              return true;
+            };
+            sk.oninput = () => { drag = true; clearTimeout(dt); dt = setTimeout(() => { drag = false; }, 4000); const f = sk.value / 1000; setP(sk, f); tc.textContent = fmtT(f * D()); };
+            sk.onchange = () => { clearTimeout(dt); const d = D(); if (d > 0) seek(sk.value / 1000 * d); dt = setTimeout(() => { drag = false; }, 700); };
+            vm.onclick = () => { try { if (pl.isMuted() || pl.getVolume() === 0) { pl.unMute(); if (pl.getVolume() === 0) pl.setVolume(60); } else pl.mute(); } catch (er) {} ui(); };
+            vl.oninput = () => { try { const n = +vl.value; pl.setVolume(n); if (n === 0) pl.mute(); else if (pl.isMuted()) pl.unMute(); } catch (er) {} setP(vl, vl.value / 100); };
+            const fs = g("fs"); if (fs) fs.onclick = () => { const fe = document.fullscreenElement || document.webkitFullscreenElement; if (fe) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; } const x = $("#yx" + i, el), f = x.requestFullscreen || x.webkitRequestFullscreen; if (f) f.call(x); };
+            ui();
+            const uiTm = setInterval(() => { if (dead || !ui()) clearInterval(uiTm); }, 500);
+            uiT.push(uiTm);
             paint(false);
           }).catch(() => { sb.disabled = false; const lb2 = sb.querySelector(".yls"); if (lb2) lb2.textContent = "ابدأ المشاهدة"; const st = $("#st", el); if (st) st.textContent = "تعذّر تحميل مشغّل الفيديو. تأكد من الإنترنت وحاول تاني."; });
         };
