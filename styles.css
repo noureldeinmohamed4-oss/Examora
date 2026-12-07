@@ -260,6 +260,5 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .ytbox:fullscreen .ytt,.ytbox:-webkit-full-screen .ytt{color:#e4edf4}
 .ytbox:fullscreen .ytc .ytb,.ytbox:-webkit-full-screen .ytc .ytb,.ytbox:fullscreen .ytc .ytsp,.ytbox:-webkit-full-screen .ytc .ytsp{background:rgba(255,255,255,.16);color:#fff}
 .ytbox:fullscreen .ytsp option,.ytbox:-webkit-full-screen .ytsp option{color:#14283B;background:#fff}
-.ytw.dmad iframe{pointer-events:auto}
 .vwm span{font-size:13px;opacity:.28}
 .ytbox:fullscreen .vwm span,.ytbox:-webkit-full-screen .vwm span{font-size:15px}
