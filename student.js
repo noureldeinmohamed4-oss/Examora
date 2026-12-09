@@ -181,6 +181,10 @@ export async function renderStudent(el, uid, d){
       A.forEach(x => { atts[x.data().examId] = {id: x.id, ...x.data()}; });
       S.forEach(x => { subs[x.data().partId] = {id: x.id, ...x.data()}; });
       P.forEach(x => { const q = x.data(); wat[q.partId] = q.watch || {}; if (q.done !== false) prog[q.partId] = 1; });
+      /* روابط التحليل: مستند منفصل القواعد بتقفله لحد ما نتيجة الطالب تظهر */
+      await Promise.all(Object.values(atts).filter(a => a.released && exs[a.examId]).map(async a => {
+        try { const z = await getDoc(doc(db, "exams", a.examId, "analysis", "main")); if (z.exists()) exs[a.examId].materials = z.data().materials || []; } catch (e) {}
+      }));
       lects.forEach(x => x.parts.forEach(p => { pmap[p.id] = p; }));
       D = cache[l.id] = {t: Date.now(), lects, exs, hws, atts, subs, prog, wat, pmap};
     } else {

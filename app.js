@@ -7,7 +7,7 @@ import {renderAdmin} from "./admin.js";
 import {renderTeacher} from "./teacher.js";
 import {renderStudent} from "./student.js";
 import {renderSettings} from "./settings.js";
-import {syncClock} from "./time.js";
+import {syncClock, now} from "./time.js";
 import {initTheme, onTheme, setMode} from "./theme.js";
 import {openMenu, closeMenu} from "./menu.js";
 
@@ -64,12 +64,21 @@ async function syncEmail(u){
   } catch (e) {}
 }
 
+/* بنسجّل الـ IP كل مرة الطالب أو المدرس يفتح المنصة (الأدمن بس هو اللي بيشوفها) */
+let lastLog = 0;
+function logOpen(u, ip){
+  if (!u || u.email === ADMIN_EMAIL) return;
+  lastLog = Date.now();
+  setDoc(doc(db, "logins", u.uid + "_" + Math.round(now())), {uid: u.uid, ip: String(ip || "").slice(0, 64), ua: String(navigator.userAgent || "").slice(0, 200), at: serverTimestamp()}).catch(() => {});
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && auth.currentUser && Date.now() - lastLog > 20 * 60000) { lastLog = Date.now(); syncClock().then(ip => logOpen(auth.currentUser, ip)); } });
+
 let pt, sessUid = null, unsub = null, clk = false;
 async function route(u){
   if (state.busy) return;
   clearTimeout(pt);
   lo.hidden = hb.hidden = !u;
-  if (u && !clk) { clk = true; syncClock(); }
+  if (u && !clk) { clk = true; syncClock().then(ip => logOpen(u, ip)); }
   if (!u) { me = null; page = "home"; updMn(); closeMenu(); sessUid = null; if (unsub) { unsub(); unsub = null; } if (!$("#f", app)) renderAuth(app, () => route(auth.currentUser)); return; }
   if (u.email === ADMIN_EMAIL) { me = {uid: u.uid, role: "admin", d: {name: "الأدمن"}, status: "active"}; updMn(); if (page === "home" && !$("#ls", app)) renderAdmin(app); return; }
   if (sessUid !== u.uid) { sessUid = u.uid; if (unsub) unsub(); const SID = crypto.randomUUID(); setDoc(doc(db, "sessions", u.uid), {sid: SID, at: serverTimestamp()}).then(() => { unsub = onSnapshot(doc(db, "sessions", u.uid), s => { if (s.exists() && s.data().sid !== SID) { alert("الحساب اتفتح من جهاز تاني"); signOut(auth); } }); }).catch(() => {}); }

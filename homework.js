@@ -1,5 +1,5 @@
 import {db} from "./firebase.js";
-import {doc, getDoc, setDoc, updateDoc, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {$, esc, toast, ic} from "./ui.js";
 import {pickUpload, upMsg, filesHtml, filesFull} from "./media.js";
 
@@ -14,6 +14,7 @@ export async function hwBuilder(el, uid, lec, part, back){
   let hw = {title: part.title, text: "", imgs: [], files: [], modelUrl: ""};
   try { const s = await getDoc(doc(db, "homeworks", part.id)); if (s.exists()) hw = {...hw, ...s.data()}; } catch (e) {}
   hw.imgs = hw.imgs || []; hw.files = hw.files || [];
+  try { const z = await getDoc(doc(db, "homeworks", part.id, "model", "main")); if (z.exists()) hw.modelUrl = z.data().url || ""; } catch (e) {}
   const count = () => hw.imgs.length + hw.files.length;
   const meta = () => { hw.title = $("#ht", el).value.trim(); hw.text = $("#hx", el).value; hw.modelUrl = $("#hm", el).value.trim(); };
   const draw = () => {
@@ -42,7 +43,12 @@ export async function hwBuilder(el, uid, lec, part, back){
       meta(); const m = $("#msg", el);
       if (!hw.title) return m.textContent = "اكتب عنوان الواجب";
       if (hw.modelUrl && !/^https?:\/\//.test(hw.modelUrl)) return m.textContent = "الرابط لازم يبدأ بـ https";
-      try { await setDoc(doc(db, "homeworks", part.id), {teacherUid: uid, lectureId: lec.id, partId: part.id, title: hw.title, text: hw.text, imgs: hw.imgs, files: hw.files, modelUrl: hw.modelUrl, updatedAt: serverTimestamp()}); toast("تم الحفظ"); m.textContent = ""; }
+      try {
+        await setDoc(doc(db, "homeworks", part.id), {teacherUid: uid, lectureId: lec.id, partId: part.id, title: hw.title, text: hw.text, imgs: hw.imgs, files: hw.files, updatedAt: serverTimestamp()});
+        const mr = doc(db, "homeworks", part.id, "model", "main");
+        if (hw.modelUrl) await setDoc(mr, {url: hw.modelUrl}); else { try { await deleteDoc(mr); } catch (e) {} }
+        toast("تم الحفظ"); m.textContent = "";
+      }
       catch (e) { m.textContent = "حصل خطأ، حاول تاني"; }
     };
   };
@@ -56,13 +62,18 @@ export function hwSubView(el, name, title, s, back){
   $("#bk", el).onclick = back;
 }
 
-export function hwStudent(el, uid, teacherUid, hw, sub, back){
+export async function hwStudent(el, uid, teacherUid, hw, sub, back){
+  let model = hw.modelUrl || "";
+  if (sub && !model) {
+    el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
+    try { const z = await getDoc(doc(db, "homeworks", hw.id, "model", "main")); if (z.exists()) model = z.data().url || ""; } catch (e) {}
+  }
   let imgs = sub ? [...(sub.imgs || [])] : [], files = sub ? [...(sub.files || [])] : [];
-  const locked = sub && hw.modelUrl;
+  const locked = sub && model;
   const count = () => imgs.length + files.length;
   const draw = () => {
     el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع</button><h2 class="h" style="margin-top:10px">${esc(hw.title)}</h2>${hw.text ? `<p class="qt">${esc(hw.text)}</p>` : ""}${legacyFull(hw.imgs)}${filesFull(hw.files)}</div>
-<div class="card" style="margin-top:14px"><h2 class="h">إجابتك</h2><div>${legacy(imgs, !locked)}${filesHtml(files, !locked)}</div>${locked ? "" : `<button id="ph" class="btn s sm" type="button" style="margin-top:8px">+ صوّر أو ارفع إجابتك (صور أو PDF، حتى ${MAXF})</button><button id="sb" class="btn p full" type="button">${sub ? "حفظ التعديل" : "تسليم"}</button>`}<p id="msg" class="err" role="alert"></p>${sub && url(hw.modelUrl) ? `<a class="btn s full" style="display:block;text-align:center;text-decoration:none" href="${url(hw.modelUrl)}" target="_blank" rel="noopener">نموذج الإجابة</a>` : ""}</div>`;
+<div class="card" style="margin-top:14px"><h2 class="h">إجابتك</h2><div>${legacy(imgs, !locked)}${filesHtml(files, !locked)}</div>${locked ? "" : `<button id="ph" class="btn s sm" type="button" style="margin-top:8px">+ صوّر أو ارفع إجابتك (صور أو PDF، حتى ${MAXF})</button><button id="sb" class="btn p full" type="button">${sub ? "حفظ التعديل" : "تسليم"}</button>`}<p id="msg" class="err" role="alert"></p>${sub && url(model) ? `<a class="btn s full" style="display:block;text-align:center;text-decoration:none" href="${url(model)}" target="_blank" rel="noopener">نموذج الإجابة</a>` : ""}</div>`;
     $("#bk", el).onclick = back;
     el.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { imgs.splice(+b.dataset.rm, 1); draw(); });
     el.querySelectorAll("[data-rmf]").forEach(b => b.onclick = () => { files.splice(+b.dataset.rmf, 1); draw(); });

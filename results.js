@@ -1,5 +1,5 @@
 import {db} from "./firebase.js";
-import {collection, query, where, getDocs, doc, getDoc, updateDoc, writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteField, writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {$, esc, toast, ic} from "./ui.js";
 import {urlImgs} from "./media.js";
 import {finished, endAt, fdt} from "./time.js";
@@ -10,9 +10,12 @@ const ft = t => new Date(t).toLocaleTimeString("ar-EG", {hour: "2-digit", minute
 
 export async function examResults(el, uid, exam, back, openId){
   el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
-  let key = {}, names = {}, atts = [];
+  let key = {}, names = {}, atts = [], legacyMat = false;
   try {
-    exam = {...exam, ...(await getDoc(doc(db, "exams", exam.id))).data()};
+    const raw = (await getDoc(doc(db, "exams", exam.id))).data();
+    legacyMat = raw.materials !== undefined;
+    exam = {...exam, ...raw};
+    try { const an = await getDoc(doc(db, "exams", exam.id, "analysis", "main")); if (an.exists()) exam.materials = an.data().materials || []; } catch (e) {}
     if (!exam.questions) exam.questions = (await getDoc(doc(db, "exams", exam.id, "paper", "main"))).data().questions;
     key = (await getDoc(doc(db, "exams", exam.id, "key", "main"))).data().answers;
     (await getDocs(query(collection(db, "links"), where("teacherUid", "==", uid)))).docs.forEach(x => { names[x.data().studentUid] = x.data().studentName; });
@@ -32,6 +35,12 @@ export async function examResults(el, uid, exam, back, openId){
   const pct = s => total ? Math.round(s / total * 100) : 0;
   const run = async fn => { try { await fn(); } catch (e) { toast("حصل خطأ، حاول تاني"); } };
   const upExam = async p => { await updateDoc(doc(db, "exams", exam.id), p); Object.assign(exam, p); };
+  /* روابط التحليل في مستند لوحدها، عشان الطالب مايقراهاش قبل ما نتيجته تظهر */
+  const saveMat = async m => {
+    await setDoc(doc(db, "exams", exam.id, "analysis", "main"), {materials: m});
+    if (legacyMat) { try { await updateDoc(doc(db, "exams", exam.id), {materials: deleteField()}); legacyMat = false; } catch (e) {} }
+    exam.materials = m;
+  };
 
   const data = () => {
     const f = atts.filter(fin).sort((a, b) => score(b) - score(a) || secs(a) - secs(b)), inprog = atts.filter(a => !fin(a)), seen = new Set(atts.map(a => a.studentUid));
@@ -40,9 +49,13 @@ export async function examResults(el, uid, exam, back, openId){
   const per = a => { const o = {}; qs.forEach(q => { o[q.id] = gr(a, q) || 0; }); return o; };
   const keyOut = () => { const o = {}; qs.forEach(q => { if (q.type !== "essay" && key[q.id] != null) o[q.id] = key[q.id]; }); return o; };
   const release = async () => {
-    const f = atts.filter(fin), b = writeBatch(db);
-    f.forEach(a => b.update(doc(db, "attempts", a.id), {result: {score: score(a), total, per: per(a), ...(exam.showKey ? {key: keyOut()} : {})}, released: true}));
-    await b.commit(); f.forEach(a => { a.released = true; });
+    const f = atts.filter(fin);
+    for (let i = 0; i < f.length; i += 400) {
+      const b = writeBatch(db);
+      f.slice(i, i + 400).forEach(a => b.update(doc(db, "attempts", a.id), {result: {score: score(a), total, per: per(a), ...(exam.showKey ? {key: keyOut()} : {})}, released: true}));
+      await b.commit();
+    }
+    f.forEach(a => { a.released = true; });
   };
   const csvEsc = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const exportCsv = () => {
@@ -95,9 +108,9 @@ ${pend ? `<p class="err">فيه ${pend} ورقة مقالي لسه ما اتصح
     $("#ma", el).onclick = () => run(async () => {
       const t = prompt("عنوان الرابط (مثال: حل الامتحان)"); if (!t) return;
       const u = prompt("الصق الرابط (يبدأ بـ https)"); if (!u || !/^https?:\/\//.test(u.trim())) return toast("الرابط لازم يبدأ بـ https");
-      await upExam({materials: [...(exam.materials || []), {title: t.trim(), url: u.trim()}]}); home();
+      await saveMat([...(exam.materials || []), {title: t.trim(), url: u.trim()}]); home();
     });
-    el.querySelectorAll("[data-md]").forEach(b => b.onclick = () => run(async () => { const m = [...exam.materials]; m.splice(+b.dataset.md, 1); await upExam({materials: m}); home(); }));
+    el.querySelectorAll("[data-md]").forEach(b => b.onclick = () => run(async () => { const m = [...(exam.materials || [])]; m.splice(+b.dataset.md, 1); await saveMat(m); home(); }));
     el.querySelectorAll("[data-p]").forEach(b => b.onclick = () => paper(atts.find(a => a.id === b.dataset.p)));
   }
 

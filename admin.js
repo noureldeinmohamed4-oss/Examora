@@ -1,5 +1,5 @@
 import {db} from "./firebase.js";
-import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteField} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteField, documentId, orderBy, limit} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {$, esc, toast, ic} from "./ui.js";
 import {finished, endAt, fdt, tms} from "./time.js";
 import {SUBJECTS, digits, checkAcc, saveAcc} from "./account.js";
@@ -37,8 +37,9 @@ export function renderAdmin(el){
       const k = q.trim().toLowerCase();
       const list = rows.filter(r => !k || [r.name, r.phone, r.parentPhone, r.email].some(x => String(x || "").toLowerCase().includes(k)));
       if (!list.length) { al.innerHTML = '<p class="muted center">مفيش حسابات هنا</p>'; return; }
-      al.innerHTML = list.map(r => `<div class="item"><b>${esc(r.name)}</b><small>${r.role==="teacher"?"مدرس · "+esc(r.subject):"طالب"}</small><small>الرقم: ${tel(r.phone)}</small>${r.parentPhone?`<small>ولي الأمر: ${tel(r.parentPhone)}</small>`:""}<small dir="ltr">${esc(r.email)}</small><div class="acts">${tab!=="active"?`<button class="btn p sm" data-id="${r.id}" data-s="active">تفعيل</button>`:""}${tab!=="suspended"?`<button class="btn s sm" data-id="${r.id}" data-s="suspended">إيقاف</button>`:""}<button class="btn s sm" type="button" data-ed="${r.id}">تعديل</button></div></div>`).join("");
+      al.innerHTML = list.map(r => `<div class="item"><b>${esc(r.name)}</b><small>${r.role==="teacher"?"مدرس · "+esc(r.subject):"طالب"}</small><small>الرقم: ${tel(r.phone)}</small>${r.parentPhone?`<small>ولي الأمر: ${tel(r.parentPhone)}</small>`:""}<small dir="ltr">${esc(r.email)}</small><div class="acts">${tab!=="active"?`<button class="btn p sm" data-id="${r.id}" data-s="active">تفعيل</button>`:""}${tab!=="suspended"?`<button class="btn s sm" data-id="${r.id}" data-s="suspended">إيقاف</button>`:""}<button class="btn s sm" type="button" data-ed="${r.id}">تعديل</button><button class="btn s sm" type="button" data-lg="${r.id}">سجل الدخول</button></div></div>`).join("");
       al.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => editAcc(rows.find(x => x.id === b.dataset.ed)));
+      al.querySelectorAll("[data-lg]").forEach(b => b.onclick = () => loginLog(rows.find(x => x.id === b.dataset.lg)));
       al.querySelectorAll("[data-id]").forEach(b => b.onclick = async () => {
         if (b.dataset.s === "suspended" && !confirm("متأكد من الإيقاف؟")) return;
         b.disabled = true;
@@ -59,6 +60,18 @@ export function renderAdmin(el){
     drawTabs(); load();
   }
 
+
+  /* ---------- سجل فتح المنصة لحساب (الـ IP والجهاز) ---------- */
+  async function loginLog(r){
+    if (!r) return;
+    body.innerHTML = LOAD;
+    let L = [];
+    try { L = (await getDocs(query(collection(db, "logins"), where(documentId(), ">=", r.id + "_"), where(documentId(), "<=", r.id + "_\uf8ff"), orderBy(documentId(), "desc"), limit(40)))).docs.map(x => x.data()); }
+    catch (e) { body.innerHTML = ERR; return; }
+    const n = new Set(L.map(x => x.ip).filter(Boolean)).size;
+    body.innerHTML = `<div class="card">${back("bk")}<h2 class="h" style="margin-top:10px">سجل دخول ${esc(r.name)}</h2><p class="muted small">آخر ${L.length} مرة فتح فيها المنصة · عدد الـ IP المختلفة: ${n}</p></div><div class="card" style="margin-top:14px">${L.map(x => `<div class="item"><small dir="ltr"><b>${esc(x.ip || "غير مسجّل")}</b></small><small>${esc(fdt(tms(x.at)))}</small><small class="muted" dir="ltr">${esc(String(x.ua || "").slice(0, 90))}</small></div>`).join("") || '<p class="muted center">لسه مفيش سجل.</p>'}</div>`;
+    $("#bk", body).onclick = accounts;
+  }
 
   /* ---------- تعديل بيانات حساب ---------- */
   function editAcc(r){
@@ -181,7 +194,7 @@ ${others.length ? `<div class="card" style="margin-top:14px"><h2 class="h">ام�
 
   /* ---------- صيانة: ترحيلات بتتعمل مرة واحدة بعد نشر القواعد الجديدة ---------- */
   function maintenance(){
-    body.innerHTML = `<div class="card"><h2 class="h">صيانة</h2><p class="muted small">اعمل الترحيلات دي مرة واحدة بعد ما تنشر القواعد الجديدة. أمان تكرارها.</p><button id="m1" class="btn s full" type="button">ترحيل أسئلة الامتحانات القديمة</button><button id="m2" class="btn s full" type="button">ترحيل الـ IP القديم من المحاولات</button><p id="mo" class="muted small" role="status"></p></div>`;
+    body.innerHTML = `<div class="card"><h2 class="h">صيانة</h2><p class="muted small">اعمل الترحيلات دي مرة واحدة بعد ما تنشر القواعد الجديدة. أمان تكرارها.</p><button id="m1" class="btn s full" type="button">ترحيل أسئلة الامتحانات القديمة</button><button id="m2" class="btn s full" type="button">ترحيل الـ IP القديم من المحاولات</button><button id="m3" class="btn s full" type="button">نقل نماذج الواجبات وروابط التحليل لمكان آمن</button><p id="mo" class="muted small" role="status"></p></div>`;
     const out = m => { $("#mo", body).textContent = m; };
     const run = async (b, fn) => { b.disabled = true; try { await fn(); } catch (e) { out("حصل خطأ: " + ((e && e.code) || "unknown") + ". اتأكد إن القواعد الجديدة منشورة."); } b.disabled = false; };
     $("#m1", body).onclick = e => run(e.currentTarget, async () => {
@@ -210,6 +223,26 @@ ${others.length ? `<div class="card" style="margin-top:14px"><h2 class="h">ام�
         n++; if (n % 5 === 0) out("اتنقل " + n + " من " + old.length + "…");
       }
       out("خلص: اتنقل " + n + " محاولة.");
+    });
+    $("#m3", body).onclick = e => run(e.currentTarget, async () => {
+      out("جاري البحث…");
+      const hs = (await get("homeworks")).filter(x => x.modelUrl), es = (await get("exams")).filter(x => x.materials !== undefined);
+      if (!hs.length && !es.length) return out("مفيش حاجة تتنقل. كله في مكانه الآمن.");
+      if (!confirm("هننقل نموذج إجابة " + hs.length + " واجب وروابط تحليل " + es.length + " امتحان لمكان الطالب مايقراش منه قبل وقته. نكمل؟")) return out("");
+      let n = 0;
+      for (const h of hs) {
+        const r = doc(db, "homeworks", h.id, "model", "main");
+        if (!(await getDoc(r)).exists()) await setDoc(r, {url: String(h.modelUrl)});
+        await updateDoc(doc(db, "homeworks", h.id), {modelUrl: deleteField()});
+        n++; out("اتنقل " + n + " من " + (hs.length + es.length) + "…");
+      }
+      for (const x of es) {
+        const r = doc(db, "exams", x.id, "analysis", "main");
+        if (!(await getDoc(r)).exists()) await setDoc(r, {materials: Array.isArray(x.materials) ? x.materials : []});
+        await updateDoc(doc(db, "exams", x.id), {materials: deleteField()});
+        n++; out("اتنقل " + n + " من " + (hs.length + es.length) + "…");
+      }
+      out("خلص: اتنقل " + n + ".");
     });
   }
 
