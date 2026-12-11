@@ -39,3 +39,37 @@ Object.assign(P, {
   gear:'<path d="M4 8h10M18 8h2M4 16h2M10 16h10"/><circle cx="16" cy="8" r="2"/><circle cx="8" cy="16" r="2"/>',
   home:'<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/>'
 });
+
+/* ---------- حالات التحميل والخطأ ---------- */
+export const SK = '<div class="skw" role="status" aria-label="جاري التحميل"><div class="sk skh"></div><div class="sk"></div><div class="sk sks"></div><div class="sk skc"></div></div>';
+const ILL = {
+  net: '<path d="M30 44a48 48 0 0 1 68 0M41 55a32 32 0 0 1 46 0M52 66a16 16 0 0 1 24 0" fill="none" stroke="var(--primary)" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="76" r="4.5" fill="var(--accent)"/><path d="M36 24l56 58" stroke="var(--bad)" stroke-width="5" stroke-linecap="round"/>',
+  busy: '<path d="M52 24h24M52 74h24" stroke="var(--primary)" stroke-width="5" stroke-linecap="round"/><path d="M54 24c0 14 10 18 10 24s-10 10-10 26M74 24c0 14-10 18-10 24s10 10 10 26" fill="none" stroke="var(--primary)" stroke-width="4" stroke-linecap="round"/><path d="M57 29h14l-7 14z" fill="var(--accent)"/><path d="M57 70h14l-7-14z" fill="var(--accent)" opacity=".4"/>',
+  lock: '<path d="M54 46v-7a10 10 0 0 1 20 0v7" fill="none" stroke="var(--primary)" stroke-width="5" stroke-linecap="round"/><rect x="46" y="46" width="36" height="28" rx="8" fill="var(--surface)" stroke="var(--primary)" stroke-width="5"/><circle cx="64" cy="58" r="4" fill="var(--accent)"/><path d="M64 62v6" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>',
+  gen: '<rect x="44" y="24" width="40" height="52" rx="9" fill="var(--surface)" stroke="var(--primary)" stroke-width="5"/><path d="M57 45a7 7 0 1 1 10 6c-2 1.5-3 3-3 5.5" fill="none" stroke="var(--accent)" stroke-width="4.5" stroke-linecap="round"/><circle cx="64" cy="65" r="3" fill="var(--accent)"/>'
+};
+const EK = {
+  net: ["مفيش اتصال", "النت ضعيف أو مقطوع. اتأكد من الاتصال وحاول تاني."],
+  busy: ["الموقع مشغول", "الموقع مشغول شوية دلوقتي. استنى دقيقة وحاول تاني."],
+  lock: ["مش مسموح", "الخطوة دي مش مسموحة لحسابك دلوقتي. جرّب تخرج وتدخل تاني، ولو اتكررت كلّم الأدمن."],
+  gen: ["حصلت مشكلة", "حصلت مشكلة مش متوقعة. حاول تاني، ولو اتكررت بلّغ الأدمن."]
+};
+/* بنصنّف الخطأ: net (النت) / busy (الحصة أو الضغط) / lock (صلاحيات) / gen (غير متوقع) */
+export const errKind = e => {
+  const c = String((e && e.code) || "").replace(/^(auth|firestore|functions)\//, "");
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "net";
+  if (c === "network-request-failed" || c === "unavailable") return "net";
+  if (c === "resource-exhausted" || c === "quota-exceeded" || c === "too-many-requests") return "busy";
+  if (c === "permission-denied" || c === "unauthenticated" || c === "requires-recent-login") return "lock";
+  return "gen";
+};
+/* رسالة لطيفة وواضحة بدل "حصل خطأ". الرسايل الجاهزة (e.ui / e.up) بتتحافظ عليها */
+export const friendly = e => e && (e.ui || e.up) && e.message ? e.message : EK[errKind(e)][1];
+export const errBox = (kind, title, text, label, code) => `<div class="eb" role="alert"><svg class="ei" viewBox="0 0 128 96" width="128" height="96" aria-hidden="true"><circle cx="64" cy="48" r="44" fill="var(--soft)"/>${ILL[kind] || ILL.gen}</svg><h3>${title}</h3><p>${text}</p>${label ? `<button class="btn p sm" type="button" data-reload>${label}</button>` : ""}${code ? `<small class="ec" dir="ltr">${esc(code)}</small>` : ""}</div>`;
+export function showErr(el, e, retry, text){
+  const k = errKind(e), code = String((e && e.code) || "");
+  el.innerHTML = errBox(k, EK[k][0], text || friendly(e), retry ? "حاول تاني" : "", code);
+  const b = el.querySelector("[data-reload]");
+  if (b && retry) { b.removeAttribute("data-reload"); b.onclick = () => { retry(); }; }
+}
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-reload]"); if (b) location.reload(); });

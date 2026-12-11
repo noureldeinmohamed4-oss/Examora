@@ -1,6 +1,6 @@
 import {db} from "./firebase.js";
 import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteField, arrayUnion, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, toast, ic} from "./ui.js";
+import {$, esc, toast, ic, SK, friendly, errKind} from "./ui.js";
 import {examResults} from "./results.js";
 import {pickUpload, upMsg, pick, isCl, urlImgs} from "./media.js";
 import {now, tms, syncClock, calibrate, deadline} from "./time.js";
@@ -10,7 +10,7 @@ const TN = {mcq: "اختيار من متعدد", tf: "صح / خطأ", essay: "م
 const blank = () => ({id: crypto.randomUUID().slice(0, 8), type: "mcq", text: "", options: ["", "", "", ""], points: 1, ans: null, imgs: []});
 
 export async function examBuilder(el, uid, lec, part, back){
-  el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
+  el.innerHTML = SK;
   let ex = {title: part.title, start: 0, end: 0, duration: 30, questions: [], published: false};
   try {
     const s = await getDoc(doc(db, "exams", part.id));
@@ -102,7 +102,7 @@ ${q.type === "mcq" ? q.options.map((o, k) => `<div class="optrow"><input type="r
       await setDoc(doc(db, "exams", part.id, "key", "main"), {answers: a});
       if (pub !== !!ex.published) await setDoc(doc(db, "exams", part.id), {published: pub}, {merge: true});
       ex.published = pub; toast(pub ? "تم النشر" : "تم الحفظ"); draw();
-    } catch (e) { bad("حصل خطأ، حاول تاني"); }
+    } catch (e) { bad(friendly(e)); }
   }
   draw();
 }
@@ -133,7 +133,7 @@ export async function examSolve(el, uid, ex, att, back, who){
       att = (await getDoc(doc(db, "attempts", id))).data({serverTimestamps: "estimate"});
       calibrate(tms(att.startedAt)); first = true;
     }
-  } catch (e) { return toast("تعذّر بدء الامتحان"); }
+  } catch (e) { return toast(errKind(e) === "gen" || errKind(e) === "lock" ? "تعذّر بدء الامتحان، حاول تاني" : friendly(e)); }
   logIp(first, ipn);
   if (att.submitted) return toast("تم تسليم الامتحان");
   const dl = deadline(att, ex);

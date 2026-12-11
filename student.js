@@ -1,6 +1,6 @@
 import {db} from "./firebase.js";
 import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, toast, ic} from "./ui.js";
+import {$, esc, toast, ic, SK, friendly, showErr} from "./ui.js";
 import {examSolve} from "./exam.js";
 import {hwStudent} from "./homework.js";
 import {isCl, urlImgs} from "./media.js";
@@ -115,7 +115,7 @@ export async function renderStudent(el, uid, d){
     try { const z = await getDoc(doc(db, "private", uid)); if (z.exists()) ph = z.data().phone || ""; } catch (e) {}
     return esc(d.name || "") + (ph ? ` · <bdi dir="ltr">${esc(ph)}</bdi>` : "");
   })();
-  const run = async (fn, ok) => { try { await fn(); if (ok) toast(ok); } catch (e) { toast("حصل خطأ، حاول تاني"); } };
+  const run = async (fn, ok) => { try { await fn(); if (ok) toast(ok); } catch (e) { toast(friendly(e)); } };
   const load = async () => {
     const s = await getDocs(query(collection(db, "links"), where("studentUid", "==", uid)));
     links = s.docs.map(x => ({id: x.id, ...x.data()}));
@@ -150,7 +150,7 @@ export async function renderStudent(el, uid, d){
   }
 
   async function teacher(l, stale){
-    el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
+    el.innerHTML = SK;
     let D = cache[l.id];
     const fail = m => { el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع</button><p class="err">${m}</p></div>`; $("#bk", el).onclick = home; };
     if (!l.groupId) return fail("المدرس لسه بيجهّز مجموعتك. حاول تاني بعد شوية.");
@@ -339,7 +339,7 @@ export async function renderStudent(el, uid, d){
 
   async function review(e, a, back){
     if (!e.questions) {
-      el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
+      el.innerHTML = SK;
       try { const p = await getDoc(doc(db, "exams", e.id, "paper", "main")); e.questions = p.exists() ? (p.data().questions || []) : []; }
       catch (er) { toast("تعذّر تحميل الأسئلة"); return back(); }
     }
@@ -361,6 +361,9 @@ export async function renderStudent(el, uid, d){
     }));
   }
 
-  el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
-  try { await load(); home(); } catch (e) { el.innerHTML = '<p class="err center">تعذّر التحميل. تأكد من الإنترنت وقواعد Firestore.</p>'; }
+  const boot = async () => {
+    el.innerHTML = SK;
+    try { await load(); home(); } catch (e) { showErr(el, e, boot); }
+  };
+  boot();
 }

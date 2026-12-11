@@ -1,6 +1,6 @@
 import {db} from "./firebase.js";
 import {collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, deleteField} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, toast, ic} from "./ui.js";
+import {$, esc, toast, ic, SK, friendly, showErr} from "./ui.js";
 import {examBuilder} from "./exam.js";
 import {hwBuilder, hwSubView} from "./homework.js";
 import {examResults} from "./results.js";
@@ -132,7 +132,7 @@ export async function renderTeacher(el, uid, d){
 
   /* ---------- الواجبات ---------- */
   const hwTab = () => {
-    if (subsErr) return '<p class="err center small">تعذّر تحميل التسليمات. تأكد من الإنترنت وقواعد Firestore.</p>';
+    if (subsErr) return '<p class="err center small">تعذّر تحميل التسليمات. اتأكد من النت وحاول تاني.</p>';
     const act = stu.filter(x => x.groupId === gsel);
     const bk = k => `<button class="lnk" type="button" data-hb="${k}">${ic("back", 18)} رجوع</button>`;
     const L = lects.find(x => x.id === hl), P = L && L.parts.find(p => p.id === hp && p.type === "homework");
@@ -154,7 +154,7 @@ export async function renderTeacher(el, uid, d){
   /* ---------- التصحيح (امتحانات) ---------- */
   const grTab = gd => {
     const ref = '<button class="btn s sm" type="button" data-gref="1">تحديث</button>';
-    if (grErr) return '<p class="err center small">تعذّر تحميل البيانات. تأكد من الإنترنت وقواعد Firestore.</p>' + ref;
+    if (grErr) return '<p class="err center small">تعذّر تحميل البيانات. اتأكد من النت وحاول تاني.</p>' + ref;
     if (!gd) return '<p class="muted center small">جاري التحميل…</p>';
     const nm = nameMap(), lt = {}; lects.forEach(l => { lt[l.id] = l.title; });
     return `<div class="lrow"><b class="lt">أوراق مقالي مستنية التصحيح (${gd.pend.length})</b>${ref}</div>${gd.pend.length ? gd.pend.map(({a, e}) => `<div class="item lrow"><div class="lt"><b>${esc(nm[a.studentUid] || "طالب")}</b><small>${esc(e.title)}${lt[e.lectureId] ? " · " + esc(lt[e.lectureId]) : ""}</small></div><button class="btn p sm" type="button" data-gp="${a.id}">تصحيح</button></div>`).join("") : '<p class="muted center small">مفيش حاجة مستنية تصحيح ✓</p>'}
@@ -162,7 +162,7 @@ export async function renderTeacher(el, uid, d){
   };
 
   const lecTab = () => `${addOpen ? '<div class="addrow"><input id="nt" placeholder="اسم المحاضرة (مثال: المحاضرة الأولى)" aria-label="اسم المحاضرة"><button id="add" class="btn p sm" type="button">إضافة</button><button id="nx" class="btn s sm" type="button">إلغاء</button></div>' : '<button id="nl" class="btn p full" type="button" style="margin-top:0">+ محاضرة جديدة</button>'}<div id="ls" style="margin-top:8px">${lects.length ? lects.map((l, i) => `<div class="item"><div class="lrow"><div class="lt" data-act="open" data-id="${l.id}"><b>${esc(l.title)}</b><small>${l.parts.length} أجزاء · ${l.mode === "open" ? "مفتوحة" : "بالترتيب"}${l.hidden ? " · مخفية" : ""}${l.groupId === SH ? " · مشاركة مع " + (l.shareCount || 0) + " طالب" : ""}</small></div><button class="ab mn" type="button" data-mn="${l.id}" aria-label="خيارات">⋯</button></div>${menu === l.id ? `<div class="macts">${i > 0 ? `<button class="btn s sm" type="button" data-act="up" data-id="${l.id}">↑ لفوق</button>` : ""}${i < lects.length - 1 ? `<button class="btn s sm" type="button" data-act="down" data-id="${l.id}">↓ لتحت</button>` : ""}<button class="btn s sm" type="button" data-act="hide" data-id="${l.id}">${l.hidden ? "إظهار للطلاب" : "إخفاء عن الطلاب"}</button><button class="btn s sm" type="button" data-act="share" data-id="${l.id}">مشاركة مع طلاب معينين</button><button class="btn s sm bad" type="button" data-act="del" data-id="${l.id}">مسح</button></div>` : ""}</div>`).join("") : '<p class="muted center small">مفيش محاضرات لسه. اضغط "+ محاضرة جديدة".</p>'}</div>`;
-  const run = async (fn, ok) => { try { await fn(); if (ok) toast(ok); } catch (e) { toast("حصل خطأ، حاول تاني"); } };
+  const run = async (fn, ok) => { try { await fn(); if (ok) toast(ok); } catch (e) { toast(friendly(e)); } };
   const save = async (l, patch) => { await updateDoc(doc(db, "lectures", l.id), patch); Object.assign(l, patch); };
   const swap = (arr, i, j) => { if (j < 0 || j >= arr.length) return false; [arr[i], arr[j]] = [arr[j], arr[i]]; return true; };
 
@@ -331,7 +331,7 @@ ${g && gmenu ? `<div class="item" style="margin-top:10px"><b>تعديل اسم �
   async function student(x){
     if (!x) return;
     const u = x.studentUid;
-    el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
+    el.innerHTML = SK;
     const mine = c => getDocs(query(collection(db, c), where("teacherUid", "==", uid), where("studentUid", "==", u)));
     const sf = p => p.catch(() => null);
     const [p, g, s, P, S, A, SHR] = await Promise.all([sf(getDoc(doc(db, "private", u))), sf(getDoc(doc(db, "users", u))), sf(getDoc(doc(db, "sessions", u))), sf(mine("progress")), sf(mine("subs")), sf(mine("attempts")), sf(mine("shares"))]);
@@ -365,7 +365,7 @@ ${g && gmenu ? `<div class="item" style="margin-top:10px"><b>تعديل اسم �
     el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع</button><h2 class="h" style="margin-top:10px">${esc(x.studentName)}</h2>
 <div class="item"><small>رقم الطالب</small>${p && p.exists() ? tel(pv.phone) : "—"}</div>
 <div class="item"><small>رقم ولي الأمر</small>${p && p.exists() ? tel(pv.parentPhone) : "—"}</div>
-${p ? "" : '<p class="err small">تعذّر تحميل الأرقام. تأكد إنك نشرت قواعد Firestore الجديدة.</p>'}
+${p ? "" : '<p class="err small">تعذّر تحميل الأرقام. اتأكد من النت وحاول تاني.</p>'}
 <div class="item"><small>أول تسجيل</small>${created ? esc(fullFmt(created)) : "—"}</div>
 <div class="item"><small>آخر ظهور</small>${ss ? esc(fullFmt(seen)) + " (" + ago(seen) + ")" : s ? "لسه ما ظهرش" : "—"}</div>
 <div class="item"><small>التقدم</small>خلّص ${fin} من ${all.length} جزء</div>${groups.length > 1 ? `<div class="item"><small>نقل لمجموعة تانية</small><div class="addrow"><select id="mv" class="plain" aria-label="المجموعة">${groups.filter(g => g.id !== gsel).map(g => `<option value="${g.id}">${esc(gname(g))}</option>`).join("")}</select><button id="mb" class="btn s sm" type="button">نقل</button></div></div>` : ""}</div>
@@ -377,7 +377,7 @@ ${vis.map(l => `<div class="card" style="margin-top:14px"><b>${esc(l.title)}</b>
 
   /* ---------- مشاركة محاضرة مع طلاب معينين ---------- */
   async function shareView(l){
-    el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
+    el.innerHTML = SK;
     const old = new Set();
     try { (await getDocs(query(collection(db, "shares"), where("teacherUid", "==", uid), where("lectureId", "==", l.id)))).docs.forEach(z => old.add(z.data().studentUid)); }
     catch (e) { toast("تعذّر تحميل المشاركة، حاول تاني"); return home(); }
@@ -414,7 +414,7 @@ ${vis.map(l => `<div class="card" style="margin-top:14px"><b>${esc(l.title)}</b>
         if (sel.size) { const p = {groupId: SH, shareFrom: was ? (l.shareFrom || gsel) : l.groupId, shareCount: sel.size}; await updateDoc(doc(db, "lectures", l.id), p); Object.assign(l, p); }
         else { const g0 = l.shareFrom || gsel; await updateDoc(doc(db, "lectures", l.id), {groupId: g0, hidden: true, shareFrom: deleteField(), shareCount: deleteField()}); l.groupId = g0; l.hidden = true; delete l.shareFrom; delete l.shareCount; }
         toast("تم الحفظ"); menu = null; home();
-      } catch (e) { toast("حصل خطأ، حاول تاني"); bt.disabled = false; }
+      } catch (e) { toast(friendly(e)); bt.disabled = false; }
     };
   }
 
@@ -464,12 +464,12 @@ ${vis.map(l => `<div class="card" style="margin-top:14px"><b>${esc(l.title)}</b>
 <div id="ml">${media.length ? media.map((m, k) => `<div class="item lrow"><span class="ic">${ic(m.t === "video" || m.t === "yt" ? "vid" : "doc")}</span><div class="lt"><b>${esc(m.n || "ملف")}</b><small>${TL[m.t] || ""}</small></div><a class="btn s sm" style="text-decoration:none" href="${esc(m.u)}" target="_blank" rel="noopener">معاينة</a><button class="ab" type="button" data-d="${k}" aria-label="مسح">${ic("trash", 18)}</button></div>`).join("") : '<p class="muted center">لسه مفيش محتوى. ارفع فيديو أو PDF.</p>'}</div>
 <div class="roles three" style="margin-top:12px"><button type="button" data-n="video">${ic("vid", 22)}<span>ارفع فيديو</span></button><button type="button" data-n="vlink">${ic("vid", 22)}<span>رابط فيديو</span></button><button type="button" data-n="pdf">${ic("doc", 22)}<span>ارفع PDF</span></button></div>
 <p class="muted small">الفيديو المرفوع لحد 100 ميجا والـ PDF لحد 10 ميجا. رابط الفيديو لازم يكون يوتيوب أو mp4 مباشر، وبيتشغّل جوا المنصة. في الحالتين الجزء بيتحسب للطالب لما يشاهد 90% منه فعلياً.</p></div>
-<div class="card" style="margin-top:14px"><h2 class="h">متابعة الطلاب</h2><div id="mn"><p class="muted center">جاري التحميل…</p></div></div>`;
+<div class="card" style="margin-top:14px"><h2 class="h">متابعة الطلاب</h2><div id="mn">${SK}</div></div>`;
       $("#bk", el).onclick = () => lecture(l);
       el.querySelectorAll("[data-d]").forEach(b => b.onclick = async () => {
         if (!confirm("شيل الملف ده من الجزء؟")) return;
         const old = media; media = media.filter((_, k) => k !== +b.dataset.d);
-        try { await persist(); } catch (e) { media = old; toast("حصل خطأ، حاول تاني"); }
+        try { await persist(); } catch (e) { media = old; toast(friendly(e)); }
         draw();
       });
       el.querySelectorAll("[data-n]").forEach(b => b.onclick = async () => {
@@ -493,6 +493,9 @@ ${vis.map(l => `<div class="card" style="margin-top:14px"><b>${esc(l.title)}</b>
     draw();
   }
 
-  el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
-  try { await load(); home(); } catch (e) { el.innerHTML = '<p class="err center">تعذّر تحميل المحاضرات. تأكد من الإنترنت وقواعد Firestore.</p>'; }
+  const boot = async () => {
+    el.innerHTML = SK;
+    try { await load(); home(); } catch (e) { showErr(el, e, boot); }
+  };
+  boot();
 }

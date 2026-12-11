@@ -1,4 +1,4 @@
-import {esc, ic} from "./ui.js";
+import {esc, ic, friendly} from "./ui.js";
 
 export const CLOUD = "du0pivhgn", PRESET = "examora";
 const LIM = {image: 10, pdf: 10, video: 100};
@@ -6,7 +6,7 @@ const KN = {image: "الصورة", pdf: "ملف الـ PDF", video: "الفيد�
 export const pick = {active: false};
 export const isCl = u => /^https:\/\/res\.cloudinary\.com\//.test(u || "");
 const err = m => { const e = new Error(m); e.up = true; return e; };
-export const upMsg = e => e && e.up ? e.message : "حصل خطأ، حاول تاني";
+export const upMsg = e => friendly(e);
 const kindOf = f => {
   const t = f.type || "", n = (f.name || "").toLowerCase();
   if (t.startsWith("image/") || /\.(jpe?g|png|webp|gif|heic|heif)$/.test(n)) return "image";

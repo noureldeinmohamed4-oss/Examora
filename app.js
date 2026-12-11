@@ -1,7 +1,7 @@
 import {auth, db, ADMIN_EMAIL} from "./firebase.js";
 import {onAuthStateChanged, signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, state, ic} from "./ui.js";
+import {$, esc, state, ic, showErr, errBox} from "./ui.js";
 import {renderAuth} from "./auth.js";
 import {renderAdmin} from "./admin.js";
 import {renderTeacher} from "./teacher.js";
@@ -84,8 +84,8 @@ async function route(u){
   if (sessUid !== u.uid) { sessUid = u.uid; if (unsub) unsub(); const SID = crypto.randomUUID(); setDoc(doc(db, "sessions", u.uid), {sid: SID, at: serverTimestamp()}).then(() => { unsub = onSnapshot(doc(db, "sessions", u.uid), s => { if (s.exists() && s.data().sid !== SID) { alert("الحساب اتفتح من جهاز تاني"); signOut(auth); } }); }).catch(() => {}); }
   let s;
   try { s = await getDoc(doc(db, "users", u.uid)); }
-  catch (e) { app.innerHTML = '<p class="center err">تعذّر تحميل البيانات. تأكد من الإنترنت.</p>'; return; }
-  if (!s.exists()) { app.innerHTML = '<p class="center err">الحساب غير مكتمل. اخرج وسجّل من جديد.</p>'; return; }
+  catch (e) { showErr(app, e, () => route(auth.currentUser)); return; }
+  if (!s.exists()) { app.innerHTML = errBox("gen", "الحساب مش مكتمل", "اخرج وسجّل دخول من جديد، ولو اتكررت كلّم الأدمن."); return; }
   const d = s.data();
   me = {uid: u.uid, role: d.role, d, status: d.status};
   updMn();

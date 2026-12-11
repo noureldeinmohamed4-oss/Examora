@@ -1,6 +1,6 @@
 import {auth, db} from "./firebase.js";
 import {doc, getDoc, getDocs, collection, query, where} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, state, toast, ic} from "./ui.js";
+import {$, esc, state, toast, ic, SK, friendly} from "./ui.js";
 import {digits, phoneOk, emailOk, savePhone, pwCheck, pwErr, changePassword, requestEmailChange} from "./account.js";
 import {fdt, tms} from "./time.js";
 
@@ -14,7 +14,7 @@ const row = (label, val, right, vid) => `<div class="sr"><div><span class="srl">
 
 /* me = {uid, role, d}: الاسم ورقم ولي الأمر والمادة للأدمن بس. صاحب الحساب يغيّر رقمه وإيميله وكلمة سره */
 export async function renderSettings(el, me, goHome){
-  el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
+  el.innerHTML = SK;
   const u = auth.currentUser, st = me.role === "student", ad = me.role === "admin", d = me.d || {};
   let pr = {}, ss = {}, lk = [];
   if (!ad) {
@@ -55,7 +55,7 @@ ${person}${sec}${info}</div>`;
   el.querySelectorAll("[data-x]").forEach(b => b.onclick = closeAll);
   const busy = async (b, m, fn) => {
     m.style.color = ""; m.textContent = ""; b.disabled = true; state.busy = true;
-    try { await fn(); } catch (e) { m.textContent = e && e.ui ? e.message : e && e.code ? pwErr(e) : "حصل خطأ، حاول تاني"; }
+    try { await fn(); } catch (e) { m.textContent = e && e.ui ? e.message : e && e.code ? pwErr(e) : friendly(e); }
     state.busy = false; b.disabled = false;
   };
   const ok = (m, t) => { m.style.color = "var(--accent)"; m.textContent = t; };

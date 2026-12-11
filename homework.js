@@ -1,6 +1,6 @@
 import {db} from "./firebase.js";
 import {doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, toast, ic} from "./ui.js";
+import {$, esc, toast, ic, SK, friendly} from "./ui.js";
 import {pickUpload, upMsg, filesHtml, filesFull} from "./media.js";
 
 const MAXF = 6;
@@ -10,7 +10,7 @@ const legacyFull = imgs => (imgs || []).map((s, i) => okImg(s) ? `<img class="im
 const url = u => /^https?:\/\//.test(u || "") ? esc(u) : "";
 
 export async function hwBuilder(el, uid, lec, part, back){
-  el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
+  el.innerHTML = SK;
   let hw = {title: part.title, text: "", imgs: [], files: [], modelUrl: ""};
   try { const s = await getDoc(doc(db, "homeworks", part.id)); if (s.exists()) hw = {...hw, ...s.data()}; } catch (e) {}
   hw.imgs = hw.imgs || []; hw.files = hw.files || [];
@@ -49,7 +49,7 @@ export async function hwBuilder(el, uid, lec, part, back){
         if (hw.modelUrl) await setDoc(mr, {url: hw.modelUrl}); else { try { await deleteDoc(mr); } catch (e) {} }
         toast("تم الحفظ"); m.textContent = "";
       }
-      catch (e) { m.textContent = "حصل خطأ، حاول تاني"; }
+      catch (e) { m.textContent = friendly(e); }
     };
   };
   draw();
@@ -65,7 +65,7 @@ export function hwSubView(el, name, title, s, back){
 export async function hwStudent(el, uid, teacherUid, hw, sub, back){
   let model = hw.modelUrl || "";
   if (sub && !model) {
-    el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
+    el.innerHTML = SK;
     try { const z = await getDoc(doc(db, "homeworks", hw.id, "model", "main")); if (z.exists()) model = z.data().url || ""; } catch (e) {}
   }
   let imgs = sub ? [...(sub.imgs || [])] : [], files = sub ? [...(sub.files || [])] : [];
@@ -93,7 +93,7 @@ export async function hwStudent(el, uid, teacherUid, hw, sub, back){
         if (sub) await updateDoc(doc(db, "subs", id), {imgs, files});
         else await setDoc(doc(db, "subs", id), {partId: hw.id, teacherUid, studentUid: uid, imgs, files, graded: false, createdAt: serverTimestamp()});
         toast("تم التسليم"); back();
-      } catch (e) { m.textContent = "حصل خطأ، حاول تاني"; sb.disabled = false; }
+      } catch (e) { m.textContent = friendly(e); sb.disabled = false; }
     };
   };
   draw();

@@ -1,6 +1,6 @@
 import {db} from "./firebase.js";
 import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteField, documentId, orderBy, limit} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, toast, ic} from "./ui.js";
+import {$, esc, toast, ic, SK, friendly, errBox} from "./ui.js";
 import {finished, endAt, fdt, tms} from "./time.js";
 import {SUBJECTS, digits, checkAcc, saveAcc} from "./account.js";
 
@@ -10,8 +10,8 @@ const SUB = [["lec","المحاضرات"],["exm","الامتحانات"],["hw","
 const TN = {explain:"شرح", homework:"واجب", exam:"امتحان"};
 const tel = n => n ? `<a href="tel:${esc(n)}" dir="ltr">${esc(n)}</a>` : "";
 const fm = ms => ms ? new Date(ms).toLocaleString("ar-EG", {dateStyle:"medium", timeStyle:"short"}) : "—";
-const LOAD = '<p class="muted center">جاري التحميل…</p>';
-const ERR = '<p class="err center">تعذّر التحميل. تأكد من الإنترنت وقواعد Firestore.</p>';
+const LOAD = SK;
+const ERR = errBox("net", "تعذّر التحميل", "اتأكد من النت وحاول تاني.", "إعادة تحميل الصفحة");
 const get = async (c, ...w) => (await getDocs(query(collection(db, c), ...w))).docs.map(x => ({id: x.id, ...x.data()}));
 const back = (id, t = "رجوع") => `<button id="${id}" class="lnk" type="button">${ic("back", 18)} ${t}</button>`;
 
@@ -44,7 +44,7 @@ export function renderAdmin(el){
         if (b.dataset.s === "suspended" && !confirm("متأكد من الإيقاف؟")) return;
         b.disabled = true;
         try { await updateDoc(doc(db, "users", b.dataset.id), {status: b.dataset.s}); toast("تم"); load(); }
-        catch (e) { toast("حصل خطأ، حاول تاني"); b.disabled = false; }
+        catch (e) { toast(friendly(e)); b.disabled = false; }
       });
     };
     async function load(){

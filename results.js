@@ -1,6 +1,6 @@
 import {db} from "./firebase.js";
 import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteField, writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, toast, ic} from "./ui.js";
+import {$, esc, toast, ic, SK, friendly, showErr} from "./ui.js";
 import {urlImgs} from "./media.js";
 import {finished, endAt, fdt} from "./time.js";
 
@@ -9,7 +9,7 @@ const mm = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2
 const ft = t => new Date(t).toLocaleTimeString("ar-EG", {hour: "2-digit", minute: "2-digit"});
 
 export async function examResults(el, uid, exam, back, openId){
-  el.innerHTML = '<p class="muted center">جاري التحميل…</p>';
+  el.innerHTML = SK;
   let key = {}, names = {}, atts = [], legacyMat = false;
   try {
     const raw = (await getDoc(doc(db, "exams", exam.id))).data();
@@ -20,7 +20,7 @@ export async function examResults(el, uid, exam, back, openId){
     key = (await getDoc(doc(db, "exams", exam.id, "key", "main"))).data().answers;
     (await getDocs(query(collection(db, "links"), where("teacherUid", "==", uid)))).docs.forEach(x => { names[x.data().studentUid] = x.data().studentName; });
     atts = (await getDocs(query(collection(db, "attempts"), where("teacherUid", "==", uid), where("examId", "==", exam.id)))).docs.map(x => ({id: x.id, ...x.data()}));
-  } catch (e) { el.innerHTML = '<p class="err center">تعذّر تحميل النتائج. تأكد من الإنترنت وقواعد Firestore.</p>'; return; }
+  } catch (e) { showErr(el, e, () => examResults(el, uid, exam, back, openId)); return; }
   const qs = exam.questions, total = qs.reduce((s, q) => s + q.points, 0);
   const fin = a => finished(a, exam);
   const auto = (a, q) => (a.answers || {})[q.id] === key[q.id] ? q.points : 0;
@@ -33,7 +33,7 @@ export async function examResults(el, uid, exam, back, openId){
   const lvl = a => !xs(a).length ? "g" : xs(a).length <= 2 && xt(a) < 60 ? "y" : "r";
   const bl = a => (a.blurs || []).filter(x => !(x.p && x.d <= 90)), bt = a => bl(a).reduce((s, x) => s + x.d, 0);
   const pct = s => total ? Math.round(s / total * 100) : 0;
-  const run = async fn => { try { await fn(); } catch (e) { toast("حصل خطأ، حاول تاني"); } };
+  const run = async fn => { try { await fn(); } catch (e) { toast(friendly(e)); } };
   const upExam = async p => { await updateDoc(doc(db, "exams", exam.id), p); Object.assign(exam, p); };
   /* روابط التحليل في مستند لوحدها، عشان الطالب مايقراهاش قبل ما نتيجته تظهر */
   const saveMat = async m => {

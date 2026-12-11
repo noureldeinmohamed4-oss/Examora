@@ -1,7 +1,7 @@
 import {auth, db, ADMIN_EMAIL} from "./firebase.js";
 import {createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {doc, getDoc, writeBatch, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, state, ic} from "./ui.js";
+import {$, state, ic, friendly} from "./ui.js";
 
 const SUBJECTS = ["اللغة العربية","اللغة الإنجليزية","اللغة الفرنسية","الرياضيات","الفيزياء","الكيمياء","الأحياء","العلوم","التاريخ","الجغرافيا","الفلسفة والمنطق","علم النفس والاجتماع","الحاسب الآلي","مادة أخرى"];
 const digits = s => String(s || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g, "");
@@ -9,7 +9,7 @@ const phoneOk = p => /^01[0125]\d{8}$/.test(p);
 const nameOk = n => n.trim().split(/\s+/).filter(w => w.length > 1).length >= 3;
 const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 const ERR = {"auth/invalid-credential":"بيانات الدخول غير صحيحة","auth/user-not-found":"بيانات الدخول غير صحيحة","auth/wrong-password":"بيانات الدخول غير صحيحة","auth/email-already-in-use":"الإيميل مسجّل بالفعل","auth/network-request-failed":"مفيش إنترنت","auth/too-many-requests":"محاولات كتير، استنى شوية","auth/invalid-email":"الإيميل غير صحيح","auth/weak-password":"كلمة السر ضعيفة"};
-const errMsg = e => ERR[e && e.code] || "حصل خطأ (" + ((e && e.code) || "unknown") + ")، حاول تاني";
+const errMsg = e => ERR[e && e.code] || friendly(e) + (e && e.code ? " (" + e.code + ")" : "");
 const fld = (id, ph, icon, type = "text", x = "", eye = false) => `<div class="fld"><span class="ic">${ic(icon)}</span><input id="${id}" type="${type}" placeholder="${ph}" aria-label="${ph}" ${x}>${eye ? `<button class="eye" type="button" aria-label="إظهار كلمة السر">${ic("eye")}</button>` : ""}</div>`;
 const PW = fld("pw","كلمة السر","lock","password",'autocomplete="new-password"',true) + fld("pw2","تأكيد كلمة السر","lock","password",'autocomplete="new-password"',true);
 const fields = r => fld("name","الاسم ثلاثي","user","text",'autocomplete="name"') + fld("phone", r==="student" ? "رقم الطالب" : "رقم الهاتف", "phone", "tel", 'inputmode="numeric" autocomplete="tel"') + (r==="student" ? fld("parent","رقم ولي الأمر","users","tel",'inputmode="numeric"') : "") + fld("email","الإيميل","mail","email",'autocomplete="email"') + PW + (r==="student" ? "" : `<div class="fld"><span class="ic">${ic("book")}</span><select id="subject" aria-label="المادة"><option value="">المادة</option>${SUBJECTS.map(s => `<option>${s}</option>`).join("")}</select></div>`);

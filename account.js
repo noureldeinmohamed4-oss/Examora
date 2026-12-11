@@ -1,3 +1,4 @@
+import {friendly} from "./ui.js";
 import {auth, db} from "./firebase.js";
 import {reauthenticateWithCredential, updatePassword, verifyBeforeUpdateEmail, EmailAuthProvider} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {collection, query, where, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc, writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -17,7 +18,7 @@ export function pwCheck(cur, nw, nw2){
   if (nw === cur) return "كلمة السر الجديدة لازم تكون مختلفة عن الحالية";
   return "";
 }
-export const pwErr = e => PWERR[e && e.code] || "حصل خطأ، حاول تاني";
+export const pwErr = e => PWERR[e && e.code] || friendly(e);
 export const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 const cred = (u, cur) => EmailAuthProvider.credential(u.email, cur);
 export async function changePassword(cur, nw){
