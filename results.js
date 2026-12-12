@@ -3,6 +3,7 @@ import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, delet
 import {$, esc, toast, ic, SK, friendly, showErr} from "./ui.js";
 import {urlImgs} from "./media.js";
 import {finished, endAt, fdt} from "./time.js";
+import {downloadCsv, brandHead} from "./report.js";
 
 const ms = t => t && t.toMillis ? t.toMillis() : 0;
 const mm = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
@@ -57,22 +58,18 @@ export async function examResults(el, uid, exam, back, openId){
     }
     f.forEach(a => { a.released = true; });
   };
-  const csvEsc = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const exportCsv = () => {
     const {f, inprog, absent} = data(), nm = a => names[a.studentUid] || "طالب";
     const head = ["الترتيب", "الاسم", "الدرجة", "الدرجة الكلية", "النسبة %", "دخل", "خلّص", "الوقت (دقيقة)", "مرات الخروج", "ثواني الخروج", "مرات فقدان التركيز", "ثواني فقدان التركيز", "الحالة"];
     const row = (a, i, st) => [i, nm(a), score(a), total, pct(score(a)), fdt(ms(a.startedAt)), outT(a), (secs(a) / 60).toFixed(1), xs(a).length, xt(a), bl(a).length, bt(a), st];
     const lines = [head, ...f.map((a, i) => row(a, i + 1, pending(a) ? "مقالي لم يُصحح" : "تم")), ...inprog.map(a => row(a, "", "لسه بيحل")), ...absent.map(n => ["", n, "", total, "", "", "", "", "", "", "", "", "لم يدخل"])];
-    const blob = new Blob(["\uFEFF" + lines.map(l => l.map(csvEsc).join(",")).join("\r\n")], {type: "text/csv;charset=utf-8"});
-    const u = URL.createObjectURL(blob), a = document.createElement("a");
-    a.href = u; a.download = ("نتائج-" + exam.title).replace(/[\\/:*?"<>|]/g, "_").slice(0, 60) + ".csv";
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+    downloadCsv("نتائج-" + exam.title + ".csv", lines);
   };
   function report(){
     const {f, inprog, absent} = data(), sc = f.map(score), n = sc.length, avg = n ? sc.reduce((s, x) => s + x, 0) / n : 0;
     const low = sc.filter(x => total && x / total < .5).length, d = new Date().toLocaleString("ar-EG", {dateStyle: "medium", timeStyle: "short"});
     el.innerHTML = `<div class="card noprint"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع</button><button id="pp" class="btn p full" type="button">طباعة / حفظ PDF</button><p class="muted small">من قايمة الطباعة اختار "حفظ كـ PDF".</p></div>
-<div class="card rpt" style="margin-top:14px"><h2 class="h">${esc(exam.title)}</h2><p class="muted small">${esc(d)} · الدرجة الكلية ${total}</p>
+<div class="card rpt" style="margin-top:14px">${brandHead("", "تقرير نتائج الامتحان")}<h2 class="h">${esc(exam.title)}</h2><p class="muted small">${esc(d)} · الدرجة الكلية ${total}</p>
 <p>دخل: <b>${atts.length}</b> · سلّم: <b>${n}</b> · لسه بيحل: <b>${inprog.length}</b> · لم يدخل: <b>${absent.length}</b></p>
 <p>المتوسط: <b>${avg.toFixed(1)}</b> (${pct(avg)}%) · الأعلى: <b>${n ? Math.max(...sc) : 0}</b> · الأقل: <b>${n ? Math.min(...sc) : 0}</b> · أقل من 50%: <b>${low}</b></p>
 <table class="tbl"><tr><th>#</th><th>الاسم</th><th>الدرجة</th><th>%</th><th>دخل</th><th>خلّص</th><th>المدة</th><th>خروج</th><th>تركيز</th></tr>${f.map((a, i) => { const lw = total && score(a) / total < .5; return `<tr${lw ? ' class="lowr"' : ""}><td>${i + 1}</td><td>${lw ? "⚠ " : ""}${esc(names[a.studentUid] || "طالب")}${pending(a) ? " (مقالي لم يُصحح)" : ""}</td><td>${score(a)} / ${total}</td><td>${pct(score(a))}%</td><td>${esc(fdt(ms(a.startedAt)))}</td><td>${esc(outT(a))}</td><td dir="ltr">${mm(secs(a))}</td><td>${xs(a).length} · ${xt(a)}ث</td><td>${bl(a).length} · ${bt(a)}ث</td></tr>`; }).join("") || '<tr><td colspan="9" class="muted center">لسه ما حدش سلّم.</td></tr>'}</table>

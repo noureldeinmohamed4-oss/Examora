@@ -275,3 +275,13 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .eb p{margin:0 auto 16px;max-width:320px;color:var(--muted);font-size:15px}
 .ec{display:block;margin-top:12px;font-size:11px;color:var(--muted);opacity:.7}
 @media (prefers-reduced-motion:reduce){.sk,.eb .ei{animation:none}}
+
+/* ترويسة التقارير ولوحة الأدمن */
+.rph{display:flex;align-items:center;gap:12px;padding-bottom:12px;margin-bottom:12px;border-bottom:2px solid var(--line)}
+.rph b{display:block;font-size:20px;color:var(--primary);line-height:1.2}
+.rph small{color:var(--muted)}
+.stg{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:8px 0 14px}
+.st{background:var(--soft);border-radius:18px;padding:14px 8px;text-align:center}
+.st b{display:block;font-size:26px;color:var(--primary);line-height:1.2}
+.st small{color:var(--muted);font-size:13px}
+.st.warn b{color:var(--bad)}

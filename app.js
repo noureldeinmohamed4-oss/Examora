@@ -2,16 +2,17 @@ import {auth, db, ADMIN_EMAIL} from "./firebase.js";
 import {onAuthStateChanged, signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {$, esc, state, ic, showErr, errBox} from "./ui.js";
-import {renderAuth} from "./auth.js";
-import {renderAdmin} from "./admin.js";
-import {renderTeacher} from "./teacher.js";
-import {renderStudent} from "./student.js";
-import {renderSettings} from "./settings.js";
 import {syncClock, now} from "./time.js";
 import {initTheme, onTheme, setMode} from "./theme.js";
 import {openMenu, closeMenu} from "./menu.js";
 
 window.__booted = true;
+/* كل دور بيحمّل كوده لوحده وقت ما يحتاجه (الطالب مبيحمّلش كود المدرس والأدمن). آخر دور دخل بيتحمّل بدري بالتوازي مع تسجيل الدخول */
+const MODS = {auth: () => import("./auth.js"), admin: () => import("./admin.js"), teacher: () => import("./teacher.js"), student: () => import("./student.js"), settings: () => import("./settings.js")};
+const ML = {};
+const mod = n => ML[n] || (ML[n] = MODS[n]().catch(e => { delete ML[n]; throw e; }));
+const loadMod = async n => { try { return await mod(n); } catch (e) { showErr(app, e, () => route(auth.currentUser)); return null; } };
+try { const lr = localStorage.getItem("lastRole"); mod(MODS[lr] ? lr : "auth").catch(() => {}); } catch (e) {}
 const app = $("#app"), root = document.documentElement, th = $("#th"), lo = $("#lo"), hb = $("#hb"), mn = $("#mn");
 const RN = {student: "طالب", teacher: "مدرس", admin: "أدمن"};
 /* مفتاح الشمس والقمر زي ما كان. التلقائي بالوقت شغّال لحد ما الطالب يقلبه بنفسه */
@@ -30,13 +31,15 @@ const pendingHtml = '<div class="pending">الحساب قيد المراجعة</
 const home = () => {
   page = "home";
   if (!me) return;
-  if (me.status === "pending") app.innerHTML = pendingHtml;
-  else if (me.status === "suspended") app.innerHTML = offHtml;
-  else if (me.role === "admin") renderAdmin(app);
-  else if (me.role === "student") renderStudent(app, me.uid, me.d);
-  else renderTeacher(app, me.uid, me.d);
+  const m0 = me;
+  if (m0.status === "pending") app.innerHTML = pendingHtml;
+  else if (m0.status === "suspended") app.innerHTML = offHtml;
+  else {
+    const k = m0.role === "admin" ? "admin" : m0.role === "student" ? "student" : "teacher";
+    loadMod(k).then(m => { if (m && me === m0) { if (k === "admin") m.renderAdmin(app); else if (k === "student") m.renderStudent(app, m0.uid, m0.d); else m.renderTeacher(app, m0.uid, m0.d); } });
+  }
 };
-const settings = () => { if (!me) return; page = "settings"; renderSettings(app, me, home); };
+const settings = () => { if (!me) return; page = "settings"; loadMod("settings").then(m => { if (m && me) m.renderSettings(app, me, home); }); };
 const updMn = () => { mn.hidden = !(me && me.status === "active"); };
 mn.onclick = () => {
   const items = [];
@@ -79,8 +82,8 @@ async function route(u){
   clearTimeout(pt);
   lo.hidden = hb.hidden = !u;
   if (u && !clk) { clk = true; syncClock().then(ip => logOpen(u, ip)); }
-  if (!u) { me = null; page = "home"; updMn(); closeMenu(); sessUid = null; if (unsub) { unsub(); unsub = null; } if (!$("#f", app)) renderAuth(app, () => route(auth.currentUser)); return; }
-  if (u.email === ADMIN_EMAIL) { me = {uid: u.uid, role: "admin", d: {name: "الأدمن"}, status: "active"}; updMn(); if (page === "home" && !$("#ls", app)) renderAdmin(app); return; }
+  if (!u) { me = null; page = "home"; updMn(); closeMenu(); sessUid = null; if (unsub) { unsub(); unsub = null; } if (!$("#f", app)) { const m = await loadMod("auth"); if (m && !auth.currentUser && !$("#f", app)) m.renderAuth(app, () => route(auth.currentUser)); } return; }
+  if (u.email === ADMIN_EMAIL) { me = {uid: u.uid, role: "admin", d: {name: "الأدمن"}, status: "active"}; updMn(); try { localStorage.setItem("lastRole", "admin"); } catch (e) {} if (page === "home" && !$("#ls", app)) { const m = await loadMod("admin"); if (m && page === "home" && !$("#ls", app)) m.renderAdmin(app); } return; }
   if (sessUid !== u.uid) { sessUid = u.uid; if (unsub) unsub(); const SID = crypto.randomUUID(); setDoc(doc(db, "sessions", u.uid), {sid: SID, at: serverTimestamp()}).then(() => { unsub = onSnapshot(doc(db, "sessions", u.uid), s => { if (s.exists() && s.data().sid !== SID) { alert("الحساب اتفتح من جهاز تاني"); signOut(auth); } }); }).catch(() => {}); }
   let s;
   try { s = await getDoc(doc(db, "users", u.uid)); }
@@ -88,11 +91,12 @@ async function route(u){
   if (!s.exists()) { app.innerHTML = errBox("gen", "الحساب مش مكتمل", "اخرج وسجّل دخول من جديد، ولو اتكررت كلّم الأدمن."); return; }
   const d = s.data();
   me = {uid: u.uid, role: d.role, d, status: d.status};
+  try { localStorage.setItem("lastRole", d.role); } catch (e) {}
   updMn();
   if (d.status === "pending") { if (page === "home") app.innerHTML = pendingHtml; pt = setTimeout(() => route(auth.currentUser), 30000); }
   else if (d.status === "suspended") { if (page === "home") app.innerHTML = offHtml; }
-  else if (d.role === "student") { syncEmail(u); if (page === "home" && !$(".stu", app)) renderStudent(app, u.uid, d); }
-  else if (d.role === "teacher") { syncEmail(u); if (page === "home" && !$(".tch", app)) renderTeacher(app, u.uid, d); }
+  else if (d.role === "student") { syncEmail(u); if (page === "home" && !$(".stu", app)) { const m = await loadMod("student"); if (m && page === "home" && !$(".stu", app)) m.renderStudent(app, u.uid, d); } }
+  else if (d.role === "teacher") { syncEmail(u); if (page === "home" && !$(".tch", app)) { const m = await loadMod("teacher"); if (m && page === "home" && !$(".tch", app)) m.renderTeacher(app, u.uid, d); } }
   else app.innerHTML = `<div class="card center"><h2 class="h">أهلاً ${esc(d.name.split(" ")[0])}</h2><p class="muted">${d.role === "teacher" ? "مدرس · " + esc(d.subject) : "طالب"}</p>${d.role === "teacher" ? `<p>كودك<br><b class="code" dir="ltr">${esc(d.code)}</b></p>` : ""}<p class="muted">المحاضرات والامتحانات قريباً</p></div>`;
 }
 onAuthStateChanged(auth, route);

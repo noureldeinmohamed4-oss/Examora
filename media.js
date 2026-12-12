@@ -4,6 +4,8 @@ export const CLOUD = "du0pivhgn", PRESET = "examora";
 const LIM = {image: 10, pdf: 10, video: 100};
 const KN = {image: "الصورة", pdf: "ملف الـ PDF", video: "الفيديو"};
 export const pick = {active: false};
+/* بنطلب من Cloudinary نسخة أخف (WebP/AVIF تلقائي وعرض مناسب) في العرض بس، والفتح الكامل بيفضل على الأصل */
+const tr = (u, t) => /\/image\/upload\/v\d+\//.test(u) && !/\.pdf($|\?)/i.test(u) ? u.replace(/\/image\/upload\/(v\d+\/)/, "/image/upload/" + t + "/$1") : u;
 export const isCl = u => /^https:\/\/res\.cloudinary\.com\//.test(u || "");
 const err = m => { const e = new Error(m); e.up = true; return e; };
 export const upMsg = e => friendly(e);
@@ -165,8 +167,8 @@ const chip = (f, x = "") => `<span class="fchip">${ic(f.t === "video" ? "vid" : 
 export const filesHtml = (files, rm) => (files || []).map((f, i) => {
   if (!ok(f)) return "";
   const x = rm ? `<button class="ab" type="button" data-rmf="${i}" aria-label="مسح">${ic("trash", 16)}</button>` : "";
-  return f.t === "image" ? `<span class="th"><a href="${esc(f.u)}" target="_blank" rel="noopener"><img class="im" src="${esc(f.u)}" alt="صورة" style="width:96px;margin:4px"></a>${x}</span>` : chip(f, x);
+  return f.t === "image" ? `<span class="th"><a href="${esc(f.u)}" target="_blank" rel="noopener"><img class="im" src="${esc(tr(f.u, "f_auto,q_auto,w_300"))}" alt="صورة" loading="lazy" decoding="async" style="width:96px;margin:4px"></a>${x}</span>` : chip(f, x);
 }).join("");
 export const filesFull = files => (files || []).map(f => !ok(f) ? "" : f.t === "image"
-  ? `<a href="${esc(f.u)}" target="_blank" rel="noopener"><img class="im" src="${esc(f.u)}" alt="${esc(f.n || "صورة")}"></a>` : chip(f)).join("");
-export const urlImgs = (urls, w) => (urls || []).filter(isCl).map(u => `<img class="im" src="${esc(u)}" alt="صورة"${w ? ` style="width:${w}px;margin:4px"` : ""}>`).join("");
+  ? `<a href="${esc(f.u)}" target="_blank" rel="noopener"><img class="im" src="${esc(tr(f.u, "f_auto,q_auto,w_1200"))}" alt="${esc(f.n || "صورة")}" loading="lazy" decoding="async"></a>` : chip(f)).join("");
+export const urlImgs = (urls, w) => (urls || []).filter(isCl).map(u => `<img class="im" src="${esc(tr(u, w ? "f_auto,q_auto,w_" + (w * 3) : "f_auto,q_auto,w_1200"))}" alt="صورة" loading="lazy" decoding="async"${w ? ` style="width:${w}px;margin:4px"` : ""}>`).join("");

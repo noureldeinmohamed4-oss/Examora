@@ -1,11 +1,12 @@
 import {db} from "./firebase.js";
-import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteField, documentId, orderBy, limit} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteField, documentId, orderBy, limit, getCountFromServer} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {$, esc, toast, ic, SK, friendly, errBox} from "./ui.js";
-import {finished, endAt, fdt, tms} from "./time.js";
+import {finished, endAt, fdt, tms, now} from "./time.js";
+import {downloadCsv, brandHead} from "./report.js";
 import {SUBJECTS, digits, checkAcc, saveAcc} from "./account.js";
 
 const TABS = [["pending","قيد المراجعة"],["active","مفعّلة"],["suspended","موقوفة"]];
-const TOP = [["acc","الحسابات"],["cnt","المدرسين والمحتوى"],["mnt","صيانة"]];
+const TOP = [["ovr","نظرة عامة"],["acc","الحسابات"],["cnt","المدرسين والمحتوى"],["mnt","صيانة"]];
 const SUB = [["lec","المحاضرات"],["exm","الامتحانات"],["hw","الواجبات"],["stu","الطلاب"]];
 const TN = {explain:"شرح", homework:"واجب", exam:"امتحان"};
 const tel = n => n ? `<a href="tel:${esc(n)}" dir="ltr">${esc(n)}</a>` : "";
@@ -16,13 +17,73 @@ const get = async (c, ...w) => (await getDocs(query(collection(db, c), ...w))).d
 const back = (id, t = "رجوع") => `<button id="${id}" class="lnk" type="button">${ic("back", 18)} ${t}</button>`;
 
 export function renderAdmin(el){
-  let sec = "acc", accTab = "pending";
+  let sec = "ovr", accTab = "pending";
   el.innerHTML = `<div class="card"><h2 class="h">لوحة الأدمن</h2><div class="tabs" id="top"></div></div><div id="ls" style="margin-top:14px"></div>`;
   const top = $("#top", el), body = $("#ls", el);
   const drawTop = () => {
     top.innerHTML = TOP.map(([k,t]) => `<button type="button" data-s="${k}" class="${k===sec?"on":""}">${t}</button>`).join("");
-    top.querySelectorAll("button").forEach(b => b.onclick = () => { sec = b.dataset.s; drawTop(); sec === "acc" ? accounts() : sec === "mnt" ? maintenance() : teachers(); });
+    top.querySelectorAll("button").forEach(b => b.onclick = () => { sec = b.dataset.s; drawTop(); sec === "ovr" ? overview() : sec === "acc" ? accounts() : sec === "mnt" ? maintenance() : teachers(); });
   };
+
+  /* ---------- نظرة عامة (أرقام بالعدّ بس، من غير ما نقرا المستندات) ---------- */
+  const cntq = async (c, ...w) => { try { return (await getCountFromServer(query(collection(db, c), ...w))).data().count; } catch (e) { return null; } };
+  const nf = v => v == null ? "—" : Number(v).toLocaleString("ar-EG");
+  async function overview(){
+    body.innerHTML = LOAD;
+    const t = now(), d0 = new Date(t); d0.setHours(0, 0, 0, 0);
+    const U = (r, st) => cntq("users", where("role", "==", r), where("status", "==", st));
+    const [sA, sP, tA, tP, sus, lec, exm, hw, o24, o7, attT, subT] = await Promise.all([
+      U("student", "active"), U("student", "pending"), U("teacher", "active"), U("teacher", "pending"),
+      cntq("users", where("status", "==", "suspended")), cntq("lectures"), cntq("exams"), cntq("homeworks"),
+      cntq("logins", where("at", ">=", new Date(t - 864e5))), cntq("logins", where("at", ">=", new Date(t - 7 * 864e5))),
+      cntq("attempts", where("startedAt", ">=", d0)), cntq("subs", where("createdAt", ">=", d0))
+    ]);
+    let run = [], rec = [];
+    try { run = (await get("exams", where("end", ">=", t))).filter(x => x.published && x.start <= t); } catch (e) {}
+    try { rec = (await getDocs(query(collection(db, "logins"), orderBy("at", "desc"), limit(12)))).docs.map(x => x.data()); } catch (e) {}
+    const nm = {};
+    await Promise.all([...new Set(rec.map(x => x.uid))].map(async u => { try { const z = await getDoc(doc(db, "users", u)); if (z.exists()) nm[u] = z.data().name; } catch (e) {} }));
+    const box = (v, l, c = "") => `<div class="st ${c}"><b>${nf(v)}</b><small>${l}</small></div>`;
+    const wait = (sP || 0) + (tP || 0), est = (o24 || 0) * 90 + (attT || 0) * 15, pc = Math.min(100, Math.round(est / 500));
+    body.innerHTML = `<div class="card rpt">${brandHead("", "نظرة عامة على المنصة · " + fm(t))}
+${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} حساب بانتظار موافقتك</button>` : '<p class="muted center noprint">مفيش حسابات بانتظار الموافقة.</p>'}
+<p class="sgt" style="margin-top:14px">الحسابات</p><div class="stg">${box(sA, "طلاب مفعّلون")}${box(tA, "مدرسين مفعّلون")}${box(sP, "طلاب بانتظار", sP ? "warn" : "")}${box(tP, "مدرسين بانتظار", tP ? "warn" : "")}${box(sus, "حسابات موقوفة")}</div>
+<p class="sgt">النشاط</p><div class="stg">${box(o24, "فتح للمنصة (24 ساعة)")}${box(o7, "فتح للمنصة (7 أيام)")}${box(attT, "محاولات امتحان النهاردة")}${box(subT, "تسليمات واجب النهاردة")}</div>
+<p class="sgt">المحتوى</p><div class="stg">${box(lec, "محاضرات")}${box(exm, "امتحانات")}${box(hw, "واجبات")}</div></div>
+<div class="card" style="margin-top:14px"><p class="sgt">امتحانات شغّالة دلوقتي</p>${run.map(x => `<div class="item"><b>${esc(x.title)}</b><small>ينتهي ${esc(fm(x.end))}</small></div>`).join("") || '<p class="muted">مفيش امتحان شغّال دلوقتي.</p>'}</div>
+<div class="card" style="margin-top:14px"><p class="sgt">آخر فتحات للمنصة</p>${rec.map(x => `<div class="item"><b>${esc(nm[x.uid] || "حساب")}</b><small dir="ltr">${esc(x.ip || "IP غير مسجّل")}</small><small>${esc(fdt(tms(x.at)))}</small></div>`).join("") || '<p class="muted">لسه مفيش سجل.</p>'}</div>
+<div class="card noprint" style="margin-top:14px"><p class="sgt">تقدير الحمل (تقريبي)</p><div class="bar"><i style="width:${pc}%"></i></div><p class="muted small">القراءات المتوقعة آخر 24 ساعة: حوالي ${nf(est)} من 50,000 (${nf(pc)}%). رقم تقريبي جدًا مبني على عدد الفتحات والمحاولات، والرقم الحقيقي في Firebase ← Usage.</p></div>
+<div class="card noprint" style="margin-top:14px"><p class="sgt">تقارير</p><button id="rt" class="btn s full" type="button">تقرير المدرسين</button><button id="ra" class="btn s full" type="button">تصدير الحسابات (CSV)</button><button id="rp" class="btn s full" type="button">طباعة النظرة العامة / حفظ PDF</button></div>`;
+    const gp = $("#gp", body); if (gp) gp.onclick = () => { sec = "acc"; accTab = "pending"; drawTop(); accounts(); };
+    $("#rt", body).onclick = teacherReport;
+    $("#ra", body).onclick = exportAccounts;
+    $("#rp", body).onclick = () => window.print();
+  }
+
+  async function teacherReport(){
+    body.innerHTML = LOAD;
+    let T = [];
+    try { T = await get("users", where("role", "==", "teacher"), where("status", "==", "active")); } catch (e) { body.innerHTML = ERR; return; }
+    const R = await Promise.all(T.map(async t => ({t,
+      stu: await cntq("links", where("teacherUid", "==", t.id), where("status", "==", "active")),
+      lec: await cntq("lectures", where("teacherUid", "==", t.id)),
+      exm: await cntq("exams", where("teacherUid", "==", t.id)),
+      hw: await cntq("homeworks", where("teacherUid", "==", t.id))})));
+    R.sort((a, b) => (b.stu || 0) - (a.stu || 0));
+    body.innerHTML = `<div class="card noprint">${back("bk")}<button id="pp" class="btn p full" type="button">طباعة / حفظ PDF</button><button id="cs" class="btn s full" type="button">تصدير CSV</button></div>
+<div class="card rpt" style="margin-top:14px;overflow-x:auto">${brandHead("تقرير المدرسين", "تقرير المدرسين · " + fm(now()))}<table class="tbl"><tr><th>المدرس</th><th>المادة</th><th>طلاب</th><th>محاضرات</th><th>امتحانات</th><th>واجبات</th></tr>${R.map(r => `<tr><td>${esc(r.t.name)}</td><td>${esc(r.t.subject || "")}</td><td>${nf(r.stu)}</td><td>${nf(r.lec)}</td><td>${nf(r.exm)}</td><td>${nf(r.hw)}</td></tr>`).join("") || '<tr><td colspan="6" class="muted center">لسه مفيش مدرسين مفعّلين.</td></tr>'}</table></div>`;
+    $("#bk", body).onclick = overview;
+    $("#pp", body).onclick = () => window.print();
+    $("#cs", body).onclick = () => downloadCsv("تقرير-المدرسين.csv", [["المدرس", "المادة", "طلاب", "محاضرات", "امتحانات", "واجبات"], ...R.map(r => [r.t.name, r.t.subject || "", r.stu ?? "", r.lec ?? "", r.exm ?? "", r.hw ?? ""])]);
+  }
+
+  async function exportAccounts(){
+    toast("جاري التجهيز…");
+    try {
+      const L = await get("users"), RL = {student: "طالب", teacher: "مدرس"}, ST = {active: "مفعّل", pending: "قيد المراجعة", suspended: "موقوف"};
+      downloadCsv("الحسابات.csv", [["الاسم", "النوع", "الحالة", "المادة", "تاريخ التسجيل"], ...L.map(x => [x.name, RL[x.role] || x.role, ST[x.status] || x.status, x.subject || "", x.createdAt ? fm(tms(x.createdAt)) : ""])]);
+    } catch (e) { toast(friendly(e)); }
+  }
 
   /* ---------- الحسابات ---------- */
   function accounts(){
@@ -251,5 +312,5 @@ ${others.length ? `<div class="card" style="margin-top:14px"><h2 class="h">ام�
     $("#bk", body).onclick = bk;
   }
 
-  drawTop(); accounts();
+  drawTop(); overview();
 }
