@@ -285,3 +285,14 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .st b{display:block;font-size:26px;color:var(--primary);line-height:1.2}
 .st small{color:var(--muted);font-size:13px}
 .st.warn b{color:var(--bad)}
+
+/* سياسة الخصوصية والموافقة */
+.pol{position:fixed;inset:0;z-index:70;background:var(--bg);overflow:auto;-webkit-overflow-scrolling:touch}
+.polh{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;background:var(--bg);border-bottom:1px solid var(--line)}
+.polc{max-width:640px;margin:0 auto;padding:8px 16px calc(28px + env(safe-area-inset-bottom,0px))}
+.polc h3,.polb h3{margin:18px 0 6px;font-size:17px;color:var(--primary)}
+.polc ul,.polb ul{margin:0 0 8px;padding-inline-start:20px;line-height:1.85}
+.polb{max-height:48vh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:2px 14px 8px;margin:10px 0}
+.cons{display:flex;gap:10px;align-items:flex-start;margin:12px 0;line-height:1.7;cursor:pointer}
+.cons input{width:22px;height:22px;margin-top:2px;flex:none;accent-color:var(--accent)}
+.cons .lnk{display:inline;padding:0}

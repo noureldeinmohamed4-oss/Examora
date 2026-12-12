@@ -73,3 +73,6 @@ export function showErr(el, e, retry, text){
   if (b && retry) { b.removeAttribute("data-reload"); b.onclick = () => { retry(); }; }
 }
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-reload]"); if (b) location.reload(); });
+
+/* رقم نسخة سياسة الخصوصية: لو زوّدته، كل المستخدمين هيطلب منهم يوافقوا تاني */
+export const POLICY_V = 1;

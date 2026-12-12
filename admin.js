@@ -1,12 +1,12 @@
 import {db} from "./firebase.js";
-import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteField, documentId, orderBy, limit, getCountFromServer} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, documentId, orderBy, limit, getCountFromServer} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {$, esc, toast, ic, SK, friendly, errBox} from "./ui.js";
 import {finished, endAt, fdt, tms, now} from "./time.js";
 import {downloadCsv, brandHead} from "./report.js";
 import {SUBJECTS, digits, checkAcc, saveAcc} from "./account.js";
 
 const TABS = [["pending","قيد المراجعة"],["active","مفعّلة"],["suspended","موقوفة"]];
-const TOP = [["ovr","نظرة عامة"],["acc","الحسابات"],["cnt","المدرسين والمحتوى"],["mnt","صيانة"]];
+const TOP = [["ovr","نظرة عامة"],["acc","الحسابات"],["cnt","المدرسين والمحتوى"],["err","الأخطاء"],["mnt","صيانة"]];
 const SUB = [["lec","المحاضرات"],["exm","الامتحانات"],["hw","الواجبات"],["stu","الطلاب"]];
 const TN = {explain:"شرح", homework:"واجب", exam:"امتحان"};
 const tel = n => n ? `<a href="tel:${esc(n)}" dir="ltr">${esc(n)}</a>` : "";
@@ -22,7 +22,7 @@ export function renderAdmin(el){
   const top = $("#top", el), body = $("#ls", el);
   const drawTop = () => {
     top.innerHTML = TOP.map(([k,t]) => `<button type="button" data-s="${k}" class="${k===sec?"on":""}">${t}</button>`).join("");
-    top.querySelectorAll("button").forEach(b => b.onclick = () => { sec = b.dataset.s; drawTop(); sec === "ovr" ? overview() : sec === "acc" ? accounts() : sec === "mnt" ? maintenance() : teachers(); });
+    top.querySelectorAll("button").forEach(b => b.onclick = () => { sec = b.dataset.s; drawTop(); sec === "ovr" ? overview() : sec === "acc" ? accounts() : sec === "mnt" ? maintenance() : sec === "err" ? errorsView() : teachers(); });
   };
 
   /* ---------- نظرة عامة (أرقام بالعدّ بس، من غير ما نقرا المستندات) ---------- */
@@ -32,11 +32,12 @@ export function renderAdmin(el){
     body.innerHTML = LOAD;
     const t = now(), d0 = new Date(t); d0.setHours(0, 0, 0, 0);
     const U = (r, st) => cntq("users", where("role", "==", r), where("status", "==", st));
-    const [sA, sP, tA, tP, sus, lec, exm, hw, o24, o7, attT, subT] = await Promise.all([
+    const [sA, sP, tA, tP, sus, lec, exm, hw, o24, o7, attT, subT, err24] = await Promise.all([
       U("student", "active"), U("student", "pending"), U("teacher", "active"), U("teacher", "pending"),
       cntq("users", where("status", "==", "suspended")), cntq("lectures"), cntq("exams"), cntq("homeworks"),
       cntq("logins", where("at", ">=", new Date(t - 864e5))), cntq("logins", where("at", ">=", new Date(t - 7 * 864e5))),
-      cntq("attempts", where("startedAt", ">=", d0)), cntq("subs", where("createdAt", ">=", d0))
+      cntq("attempts", where("startedAt", ">=", d0)), cntq("subs", where("createdAt", ">=", d0)),
+      cntq("errors", where("at", ">=", new Date(t - 864e5)))
     ]);
     let run = [], rec = [];
     try { run = (await get("exams", where("end", ">=", t))).filter(x => x.published && x.start <= t); } catch (e) {}
@@ -48,7 +49,7 @@ export function renderAdmin(el){
     body.innerHTML = `<div class="card rpt">${brandHead("", "نظرة عامة على المنصة · " + fm(t))}
 ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} حساب بانتظار موافقتك</button>` : '<p class="muted center noprint">مفيش حسابات بانتظار الموافقة.</p>'}
 <p class="sgt" style="margin-top:14px">الحسابات</p><div class="stg">${box(sA, "طلاب مفعّلون")}${box(tA, "مدرسين مفعّلون")}${box(sP, "طلاب بانتظار", sP ? "warn" : "")}${box(tP, "مدرسين بانتظار", tP ? "warn" : "")}${box(sus, "حسابات موقوفة")}</div>
-<p class="sgt">النشاط</p><div class="stg">${box(o24, "فتح للمنصة (24 ساعة)")}${box(o7, "فتح للمنصة (7 أيام)")}${box(attT, "محاولات امتحان النهاردة")}${box(subT, "تسليمات واجب النهاردة")}</div>
+<p class="sgt">النشاط</p><div class="stg">${box(o24, "فتح للمنصة (24 ساعة)")}${box(o7, "فتح للمنصة (7 أيام)")}${box(attT, "محاولات امتحان النهاردة")}${box(subT, "تسليمات واجب النهاردة")}${box(err24, "أخطاء آخر 24 ساعة", err24 ? "warn" : "")}</div>
 <p class="sgt">المحتوى</p><div class="stg">${box(lec, "محاضرات")}${box(exm, "امتحانات")}${box(hw, "واجبات")}</div></div>
 <div class="card" style="margin-top:14px"><p class="sgt">امتحانات شغّالة دلوقتي</p>${run.map(x => `<div class="item"><b>${esc(x.title)}</b><small>ينتهي ${esc(fm(x.end))}</small></div>`).join("") || '<p class="muted">مفيش امتحان شغّال دلوقتي.</p>'}</div>
 <div class="card" style="margin-top:14px"><p class="sgt">آخر فتحات للمنصة</p>${rec.map(x => `<div class="item"><b>${esc(nm[x.uid] || "حساب")}</b><small dir="ltr">${esc(x.ip || "IP غير مسجّل")}</small><small>${esc(fdt(tms(x.at)))}</small></div>`).join("") || '<p class="muted">لسه مفيش سجل.</p>'}</div>
@@ -58,6 +59,18 @@ ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} �
     $("#rt", body).onclick = teacherReport;
     $("#ra", body).onclick = exportAccounts;
     $("#rp", body).onclick = () => window.print();
+  }
+
+  /* ---------- سجل الأخطاء ---------- */
+  async function errorsView(){
+    body.innerHTML = LOAD;
+    let E = [];
+    try { E = (await getDocs(query(collection(db, "errors"), orderBy("at", "desc"), limit(30)))).docs.map(x => ({id: x.id, ...x.data()})); } catch (e) { body.innerHTML = ERR; return; }
+    const nm = {};
+    await Promise.all([...new Set(E.map(x => x.uid))].map(async u => { try { const z = await getDoc(doc(db, "users", u)); if (z.exists()) nm[u] = z.data().name; } catch (e) {} }));
+    body.innerHTML = `<div class="card"><p class="muted small">آخر ${E.length} خطأ حصل عند الطلاب والمدرسين. كل مستخدم بيتسجّل له خطأ واحد في الدقيقة بحد أقصى.</p>${E.length ? '<button id="ce" class="btn s full" type="button">مسح السجل</button>' : ""}</div><div class="card" style="margin-top:14px">${E.map(x => `<div class="item"><b dir="ltr">${esc(x.m)}</b><small>${esc(nm[x.uid] || "حساب")} · ${esc(x.page || "")} · ${esc(fdt(tms(x.at)))}</small><small dir="ltr">${esc(x.src || "")}</small><small class="muted" dir="ltr">${esc(String(x.ua || "").slice(0, 90))}</small></div>`).join("") || '<p class="muted center">مفيش أخطاء مسجّلة.</p>'}</div>`;
+    const ce = $("#ce", body);
+    if (ce) ce.onclick = async () => { if (!confirm("نمسح كل الأخطاء المعروضة؟")) return; try { for (const x of E) await deleteDoc(doc(db, "errors", x.id)); } catch (e) { toast(friendly(e)); } errorsView(); };
   }
 
   async function teacherReport(){

@@ -1,14 +1,14 @@
 import {auth, db, ADMIN_EMAIL} from "./firebase.js";
 import {onAuthStateChanged, signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, state, ic, showErr, errBox} from "./ui.js";
+import {$, esc, state, ic, showErr, errBox, POLICY_V} from "./ui.js";
 import {syncClock, now} from "./time.js";
 import {initTheme, onTheme, setMode} from "./theme.js";
 import {openMenu, closeMenu} from "./menu.js";
 
 window.__booted = true;
 /* كل دور بيحمّل كوده لوحده وقت ما يحتاجه (الطالب مبيحمّلش كود المدرس والأدمن). آخر دور دخل بيتحمّل بدري بالتوازي مع تسجيل الدخول */
-const MODS = {auth: () => import("./auth.js"), admin: () => import("./admin.js"), teacher: () => import("./teacher.js"), student: () => import("./student.js"), settings: () => import("./settings.js")};
+const MODS = {auth: () => import("./auth.js"), admin: () => import("./admin.js"), teacher: () => import("./teacher.js"), student: () => import("./student.js"), settings: () => import("./settings.js"), policy: () => import("./policy.js")};
 const ML = {};
 const mod = n => ML[n] || (ML[n] = MODS[n]().catch(e => { delete ML[n]; throw e; }));
 const loadMod = async n => { try { return await mod(n); } catch (e) { showErr(app, e, () => route(auth.currentUser)); return null; } };
@@ -74,6 +74,14 @@ function logOpen(u, ip){
   lastLog = Date.now();
   setDoc(doc(db, "logins", u.uid + "_" + Math.round(now())), {uid: u.uid, ip: String(ip || "").slice(0, 64), ua: String(navigator.userAgent || "").slice(0, 200), at: serverTimestamp()}).catch(() => {});
 }
+/* سجل الأخطاء: أي خطأ بيحصل عند الطالب أو المدرس بيتبعت للأدمن (خطأ واحد في الدقيقة بحد أقصى لكل مستخدم) */
+function logErr(msg, src){
+  const u = auth.currentUser; if (!u || u.email === ADMIN_EMAIL) return;
+  const m = String(msg || "").slice(0, 300); if (!m || /ResizeObserver|Script error/i.test(m)) return;
+  setDoc(doc(db, "errors", u.uid + "_" + Math.floor(now() / 60000)), {uid: u.uid, m, src: String(src || "").slice(0, 200), page: ((me && me.role) || "") + "/" + page, ua: String(navigator.userAgent || "").slice(0, 200), at: serverTimestamp()}).catch(() => {});
+}
+window.addEventListener("error", e => logErr(e.message, String(e.filename || "").split("/").pop() + ":" + (e.lineno || "")));
+window.addEventListener("unhandledrejection", e => { const r = e.reason; logErr((r && (r.code || r.message)) || String(r || "rejection"), "promise"); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && auth.currentUser && Date.now() - lastLog > 20 * 60000) { lastLog = Date.now(); syncClock().then(ip => logOpen(auth.currentUser, ip)); } });
 
 let pt, sessUid = null, unsub = null, clk = false;
@@ -90,6 +98,12 @@ async function route(u){
   catch (e) { showErr(app, e, () => route(auth.currentUser)); return; }
   if (!s.exists()) { app.innerHTML = errBox("gen", "الحساب مش مكتمل", "اخرج وسجّل دخول من جديد، ولو اتكررت كلّم الأدمن."); return; }
   const d = s.data();
+  if (d.status !== "suspended" && !(d.consent && d.consent.v >= POLICY_V)) {
+    me = null; updMn();
+    const m = await loadMod("policy");
+    if (m) m.renderConsent(app, async v => { await updateDoc(doc(db, "users", u.uid), {consent: {v, at: serverTimestamp()}}); route(auth.currentUser); }, () => signOut(auth));
+    return;
+  }
   me = {uid: u.uid, role: d.role, d, status: d.status};
   try { localStorage.setItem("lastRole", d.role); } catch (e) {}
   updMn();
