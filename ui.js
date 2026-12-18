@@ -76,3 +76,7 @@ document.addEventListener("click", e => { const b = e.target.closest && e.target
 
 /* رقم نسخة سياسة الخصوصية: لو زوّدته، كل المستخدمين هيطلب منهم يوافقوا تاني */
 export const POLICY_V = 1;
+
+/* النوع (ذكر/أنثى) ومسمّى الدور حسب النوع: طالب/طالبة ومدرس/مدرسة */
+export const GL = {m: "ذكر", f: "أنثى"};
+export const roleLabel = (role, g) => role === "teacher" ? (g === "f" ? "مدرسة" : "مدرس") : role === "student" ? (g === "f" ? "طالبة" : "طالب") : role === "admin" ? "أدمن" : "";

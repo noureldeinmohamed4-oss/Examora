@@ -1,6 +1,6 @@
 import {auth, db} from "./firebase.js";
 import {doc, getDoc, getDocs, collection, query, where} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, state, toast, ic, SK, friendly} from "./ui.js";
+import {$, esc, state, toast, ic, SK, friendly, roleLabel} from "./ui.js";
 import {digits, phoneOk, emailOk, savePhone, pwCheck, pwErr, changePassword, requestEmailChange} from "./account.js";
 import {fdt, tms} from "./time.js";
 
@@ -44,7 +44,7 @@ export async function renderSettings(el, me, goHome){
 ${d.createdAt ? `<div class="sx">${row("تاريخ التسجيل", esc(fdt(tms(d.createdAt))))}</div>` : ""}${ss.at ? `<div class="sx">${row("آخر ظهور", esc(fdt(tms(ss.at))))}</div>` : ""}
 ${st && lk.length ? `<div class="sx"><div class="sr"><div><span class="srl">المدرسين</span>${lk.map(l => `<span class="srv">${esc(l.t)} · ${esc(l.s || "")}${l.g ? " · " + esc(l.g) : ""}</span>`).join("")}</div></div></div>` : ""}</div></div>`;
   el.innerHTML = `<div class="set"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع للرئيسية</button>
-<div class="card sc"><div class="sav" aria-hidden="true">${esc((nm || "؟").trim().charAt(0))}</div><div><b>${esc(nm)}</b><small class="muted" style="display:block">${RN[me.role] || ""}${ad ? "" : " · " + (SN[d.status] || esc(d.status || ""))}</small></div></div>
+<div class="card sc"><div class="sav" aria-hidden="true">${esc((nm || "؟").trim().charAt(0))}</div><div><b>${esc(nm)}</b><small class="muted" style="display:block">${roleLabel(me.role, d.gender)}${ad ? "" : " · " + (SN[d.status] || esc(d.status || ""))}</small></div></div>
 ${person}${sec}${info}<p class="center"><button id="pol" class="lnk" type="button">سياسة الخصوصية والإرشادات</button></p></div>`;
 
   el.querySelectorAll(".eye").forEach(b => b.onclick = () => { const i = b.parentNode.querySelector("input"), s = i.type === "password"; i.type = s ? "text" : "password"; b.innerHTML = ic(s ? "eyeoff" : "eye"); });

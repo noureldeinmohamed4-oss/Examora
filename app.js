@@ -1,7 +1,7 @@
 import {auth, db, ADMIN_EMAIL} from "./firebase.js";
 import {onAuthStateChanged, signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, state, ic, showErr, errBox, POLICY_V} from "./ui.js";
+import {$, esc, state, ic, showErr, errBox, POLICY_V, roleLabel} from "./ui.js";
 import {syncClock, now} from "./time.js";
 import {initTheme, onTheme, setMode} from "./theme.js";
 import {openMenu, closeMenu} from "./menu.js";
@@ -47,7 +47,7 @@ mn.onclick = () => {
     items.push({label: "الرئيسية", icon: "home", on: home, active: page === "home"});
     items.push({label: "الإعدادات", icon: "gear", on: settings, active: page === "settings"});
   }
-  openMenu({name: me ? me.d.name || "" : "", role: me ? RN[me.role] || "" : "", items});
+  openMenu({name: me ? me.d.name || "" : "", role: me ? roleLabel(me.role, me.d && me.d.gender) : "", items});
 };
 
 /* لو الإيميل اتغيّر (بعد التحقق)، بنحدّث الإيميل في بياناتنا وجدول الأرقام عشان الدخول بالرقم يفضل شغّال */
@@ -102,6 +102,12 @@ async function route(u){
     me = null; updMn();
     const m = await loadMod("policy");
     if (m) m.renderConsent(app, async v => { await updateDoc(doc(db, "users", u.uid), {consent: {v, at: serverTimestamp()}}); route(auth.currentUser); }, () => signOut(auth));
+    return;
+  }
+  if (d.status !== "suspended" && d.gender !== "m" && d.gender !== "f") {
+    me = null; updMn();
+    const m = await loadMod("policy");
+    if (m) m.renderGender(app, async g => { await updateDoc(doc(db, "users", u.uid), {gender: g}); route(auth.currentUser); }, () => signOut(auth));
     return;
   }
   me = {uid: u.uid, role: d.role, d, status: d.status};

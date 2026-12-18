@@ -68,7 +68,7 @@ export async function saveAcc(r, v){
     await setDoc(doc(db, "phones", v.phone), {uid: r.id, email: r.email});
   }
   await updateDoc(doc(db, "private", r.id), st ? {phone: v.phone, parentPhone: v.parent} : {phone: v.phone});
-  await updateDoc(doc(db, "users", r.id), st ? {name: v.name} : {name: v.name, subject: v.subject});
+  await updateDoc(doc(db, "users", r.id), {...(st ? {name: v.name} : {name: v.name, subject: v.subject}), ...(v.gender === "m" || v.gender === "f" ? {gender: v.gender} : {})});
   if (phoneChanged && r.phone) {
     const o = await getDoc(doc(db, "phones", r.phone));
     if (o.exists() && o.data().uid === r.id) await deleteDoc(doc(db, "phones", r.phone));

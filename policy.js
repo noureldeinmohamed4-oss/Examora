@@ -84,3 +84,13 @@ export function renderConsent(el, onAccept, onLogout){
     try { await onAccept(POLICY_V); } catch (e) { cm.textContent = friendly(e); ok.disabled = !ag.checked; }
   };
 }
+
+/* شاشة مرة واحدة للحسابات القديمة: اختيار النوع (ذكر/أنثى) */
+export function renderGender(el, onPick, onLogout){
+  el.innerHTML = `<div class="card cn"><h2 class="h">كمّل بياناتك</h2><p class="muted small">اختار النوع. بيظهر في حسابك وعند إدارة المنصة، وبعد كده مبيتغيّرش غير من الإدارة.</p><div class="roles"><button type="button" data-g="m"><span>ذكر</span></button><button type="button" data-g="f"><span>أنثى</span></button></div><p id="gm" class="err" role="alert"></p><button id="gs" class="btn p full" type="button" disabled>حفظ</button><button id="gx" class="btn s full" type="button">خروج</button></div>`;
+  let g = "";
+  const bs = [...el.querySelectorAll("[data-g]")], sv = el.querySelector("#gs"), gm = el.querySelector("#gm");
+  bs.forEach(b => b.onclick = () => { g = b.dataset.g; bs.forEach(x => x.classList.toggle("on", x === b)); sv.disabled = false; });
+  el.querySelector("#gx").onclick = onLogout;
+  sv.onclick = async () => { sv.disabled = true; gm.textContent = ""; try { await onPick(g); } catch (e) { gm.textContent = friendly(e); sv.disabled = false; } };
+}

@@ -1,6 +1,6 @@
 import {db} from "./firebase.js";
 import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, toast, ic, SK, friendly, showErr} from "./ui.js";
+import {$, esc, toast, ic, SK, friendly, showErr, roleLabel} from "./ui.js";
 import {examSolve} from "./exam.js";
 import {hwStudent} from "./homework.js";
 import {isCl, urlImgs} from "./media.js";
@@ -31,12 +31,30 @@ function addWm(box, html){
   const place = () => sp.forEach((s, k) => { const p = 5 + Math.random() * 90; s.style.left = p + "%"; s.style.transform = "translateX(-" + p + "%)"; s.style.top = (k * 33 + 4 + Math.random() * 24) + "%"; });
   place();
   const id = setInterval(() => { if (!w.isConnected) return clearInterval(id); place(); }, 15000);
+  /* لمعة: كل 25 لـ 45 ثانية اسم الطالب ورقمه بحجم أكبر لثانيتين، عشان أي تسجيل أو سكرين شوت يطلع بيه */
+  if (!box.querySelector(".vwf")) {
+    const f = document.createElement("div");
+    f.className = "vwf"; f.setAttribute("aria-hidden", "true"); f.innerHTML = html;
+    box.appendChild(f);
+    const go = () => {
+      if (!f.isConnected) return;
+      const side = Math.floor(Math.random() * 3);
+      f.style.left = ["6%", "50%", "94%"][side]; f.style.transform = ["none", "translateX(-50%)", "translateX(-100%)"][side];
+      f.style.top = (14 + Math.random() * 60) + "%";
+      f.classList.add("on"); setTimeout(() => f.classList.remove("on"), 2000);
+      setTimeout(go, 25000 + Math.random() * 20000);
+    };
+    setTimeout(go, 9000 + Math.random() * 9000);
+  }
 }
 /* لو حد شال العلامة المائية أو خبّاها (من أدوات المتصفح): بنرجّعها فورًا وبنوقّف الفيديو */
 function guardWm(box, html, onTamper){
   if (!box || !html) return;
   addWm(box, html);
   const bad = () => {
+    const fl = box.querySelector(".vwf");
+    if (!fl) return true;
+    const fk = getComputedStyle(fl); if (fk.display === "none" || fk.visibility === "hidden") return true;
     const w = box.querySelector(".vwm");
     if (!w || !w.children.length) return true;
     const c = getComputedStyle(w);
@@ -92,6 +110,15 @@ const ytReady = () => ytp || (ytp = new Promise((ok, no) => {
   document.head.appendChild(sc);
   setTimeout(() => { if (!(window.YT && window.YT.Player)) { ytp = null; no(new Error("yt")); } }, 12000);
 }));
+const ORD = ["explain", "homework", "exam"], SECN = {explain: "الشرح", homework: "الواجب", exam: "الامتحان"};
+/* أجزاء المحاضرة في 3 أقسام (الشرح ثم الواجب ثم الامتحان)، وترتيب الفتح "بالترتيب" بيمشي على نفس التسلسل */
+const secs = (x, row, done) => {
+  const seq = ORD.flatMap(t => x.parts.filter(p => p.type === t));
+  return ORD.map(t => {
+    const its = seq.filter(p => p.type === t);
+    return its.length ? `<p class="secH">${SECN[t]}</p>${its.map(p => { const i = seq.indexOf(p); return row(p, x.mode !== "open" && i > 0 && !done(seq[i - 1])); }).join("")}` : "";
+  }).join("");
+};
 function trackYT(p, init, on){
   let r = merge(Array.from({length: Math.floor((init || []).length / 2)}, (_, i) => [init[2 * i], init[2 * i + 1]])), last = null;
   const cov = () => r.reduce((s, x) => s + (x[1] - x[0]), 0);
@@ -139,7 +166,7 @@ export async function renderStudent(el, uid, d){
   const addBox = () => `<div class="addrow"><input id="cd" placeholder="كود المدرس" aria-label="كود المدرس" autocapitalize="characters" autocomplete="off"><button id="ad" class="btn p sm" type="button">إضافة</button></div>`;
 
   function home(){
-    el.innerHTML = `<div class="card stu"><b>أهلاً ${esc(d.name.split(" ")[0])}</b><small class="muted" style="display:block">طالب</small></div><div class="card" style="margin-top:14px"><h2 class="h">مدرسيني (${links.length})</h2>${addBox()}<div id="ls">${links.length ? links.map(l => `<div class="item lrow"><div class="lt" data-act="open" data-id="${l.id}"><b>${esc(l.teacherName)}</b><small>${esc(l.subject)}${l.groupName ? " · " + esc(l.groupName) : ""}${l.status === "suspended" ? " · موقوف" : ""}</small></div>${l.status === "active" ? `<button class="ab" type="button" data-act="rm" data-id="${l.id}" aria-label="شيل المدرس">${ic("trash", 18)}</button>` : ""}</div>`).join("") : '<p class="muted center">ضيف كود مدرسك عشان تشوف محاضراته.</p>'}</div></div>`;
+    el.innerHTML = `<div class="card stu"><b>أهلاً ${esc(d.name.split(" ")[0])}</b><small class="muted" style="display:block">${roleLabel("student", d.gender)}</small></div><div class="card" style="margin-top:14px"><h2 class="h">مدرسيني (${links.length})</h2>${addBox()}<div id="ls">${links.length ? links.map(l => `<div class="item lrow"><div class="lt" data-act="open" data-id="${l.id}"><b>${esc(l.teacherName)}</b><small>${esc(l.subject)}${l.groupName ? " · " + esc(l.groupName) : ""}${l.status === "suspended" ? " · موقوف" : ""}</small></div>${l.status === "active" ? `<button class="ab" type="button" data-act="rm" data-id="${l.id}" aria-label="شيل المدرس">${ic("trash", 18)}</button>` : ""}</div>`).join("") : '<p class="muted center">ضيف كود مدرسك عشان تشوف محاضراته.</p>'}</div></div>`;
     $("#ad", el).onclick = () => run(async () => { if (await addCode($("#cd", el).value)) home(); });
     el.querySelectorAll("#ls [data-act]").forEach(b => b.onclick = () => run(async () => {
       const l = links.find(x => x.id === b.dataset.id);
@@ -214,7 +241,7 @@ export async function renderStudent(el, uid, d){
       return (e.materials || []).map(m => safe(m.url) ? `<a class="lnk" style="display:block;margin-top:6px" href="${safe(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a>` : "").join("") + `<button class="btn s sm" type="button" data-rv="${p.id}" style="margin-top:8px">ورقتي${e.reviewUntil > now() ? " وطلب مراجعة" : ""}</button>`;
     };
     const row = (p, lk) => `<div class="item${lk ? " lk" : ""}"><div class="lrow"><span class="ic">${ic(lk ? "lock" : TYPES[p.type][1])}</span><div class="lt"><b>${esc(p.title)}</b><small>${TYPES[p.type][0]}${lk ? " · يفتح بعد اللي قبله" : p.type === "exam" && exs[p.id] ? ` · ${exs[p.id].duration} دقيقة` : ""}</small></div>${lk ? "" : act(p)}</div>${lk ? "" : extra(p)}</div>`;
-    el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع</button><h2 class="h" style="margin-top:10px">${esc(l.teacherName)} · ${esc(l.subject)}</h2>${l.groupName ? `<p class="muted small">${esc(l.groupName)}</p>` : ""}</div>${lects.length ? lects.map(x => `<div class="card" style="margin-top:14px"><b>${esc(x.title)}</b>${x.parts.length ? x.parts.map((p, i) => row(p, x.mode !== "open" && i > 0 && !done(x.parts[i - 1]))).join("") : '<p class="muted small">لسه مفيش أجزاء.</p>'}</div>`).join("") : '<div class="card" style="margin-top:14px"><p class="muted center">المدرس لسه ما أضافش محاضرات.</p></div>'}`;
+    el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع</button><h2 class="h" style="margin-top:10px">${esc(l.teacherName)} · ${esc(l.subject)}</h2>${l.groupName ? `<p class="muted small">${esc(l.groupName)}</p>` : ""}</div>${lects.length ? lects.map(x => `<div class="card" style="margin-top:14px"><b>${esc(x.title)}</b>${x.parts.length ? secs(x, row, done) : '<p class="muted small">لسه مفيش أجزاء.</p>'}</div>`).join("") : '<div class="card" style="margin-top:14px"><p class="muted center">المدرس لسه ما أضافش محاضرات.</p></div>'}`;
     $("#bk", el).onclick = home;
     const backE = () => teacher(l, []), backH = () => teacher(l, ["S"]), backA = () => teacher(l, ["A"]);
     const explain = p => {

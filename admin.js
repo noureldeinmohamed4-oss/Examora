@@ -1,6 +1,6 @@
 import {db} from "./firebase.js";
 import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, documentId, orderBy, limit, getCountFromServer} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, toast, ic, SK, friendly, errBox} from "./ui.js";
+import {$, esc, toast, ic, SK, friendly, errBox, roleLabel} from "./ui.js";
 import {finished, endAt, fdt, tms, now} from "./time.js";
 import {downloadCsv, brandHead} from "./report.js";
 import {SUBJECTS, digits, checkAcc, saveAcc} from "./account.js";
@@ -111,7 +111,7 @@ ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} �
       const k = q.trim().toLowerCase();
       const list = rows.filter(r => !k || [r.name, r.phone, r.parentPhone, r.email].some(x => String(x || "").toLowerCase().includes(k)));
       if (!list.length) { al.innerHTML = '<p class="muted center">مفيش حسابات هنا</p>'; return; }
-      al.innerHTML = list.map(r => `<div class="item"><b>${esc(r.name)}</b><small>${r.role==="teacher"?"مدرس · "+esc(r.subject):"طالب"}</small><small>الرقم: ${tel(r.phone)}</small>${r.parentPhone?`<small>ولي الأمر: ${tel(r.parentPhone)}</small>`:""}<small dir="ltr">${esc(r.email)}</small><div class="acts">${tab!=="active"?`<button class="btn p sm" data-id="${r.id}" data-s="active">تفعيل</button>`:""}${tab!=="suspended"?`<button class="btn s sm" data-id="${r.id}" data-s="suspended">إيقاف</button>`:""}<button class="btn s sm" type="button" data-ed="${r.id}">تعديل</button><button class="btn s sm" type="button" data-lg="${r.id}">سجل الدخول</button></div></div>`).join("");
+      al.innerHTML = list.map(r => `<div class="item"><b>${esc(r.name)}</b><small>${roleLabel(r.role, r.gender)}${r.role==="teacher"?" · "+esc(r.subject):""}</small><small>الرقم: ${tel(r.phone)}</small>${r.parentPhone?`<small>ولي الأمر: ${tel(r.parentPhone)}</small>`:""}<small dir="ltr">${esc(r.email)}</small><div class="acts">${tab!=="active"?`<button class="btn p sm" data-id="${r.id}" data-s="active">تفعيل</button>`:""}${tab!=="suspended"?`<button class="btn s sm" data-id="${r.id}" data-s="suspended">إيقاف</button>`:""}<button class="btn s sm" type="button" data-ed="${r.id}">تعديل</button><button class="btn s sm" type="button" data-lg="${r.id}">سجل الدخول</button></div></div>`).join("");
       al.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => editAcc(rows.find(x => x.id === b.dataset.ed)));
       al.querySelectorAll("[data-lg]").forEach(b => b.onclick = () => loginLog(rows.find(x => x.id === b.dataset.lg)));
       al.querySelectorAll("[data-id]").forEach(b => b.onclick = async () => {
@@ -153,6 +153,7 @@ ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} �
     const st = r.role === "student", subs = SUBJECTS.includes(r.subject) || !r.subject ? SUBJECTS : [r.subject, ...SUBJECTS];
     body.innerHTML = `<div class="card">${back("bk")}<h2 class="h" style="margin-top:10px">تعديل ${st ? "طالب" : "مدرس"}</h2>
 <label class="lb">الاسم</label><input id="en" class="plain" value="${esc(r.name)}">
+<label class="lb">النوع</label><select id="eg" class="plain">${r.gender === "m" || r.gender === "f" ? "" : '<option value="">غير محدد</option>'}<option value="m"${r.gender === "m" ? " selected" : ""}>ذكر</option><option value="f"${r.gender === "f" ? " selected" : ""}>أنثى</option></select>
 <label class="lb">الرقم</label><input id="ep" class="plain" inputmode="numeric" dir="ltr" value="${esc(r.phone || "")}">
 ${st ? `<label class="lb">رقم ولي الأمر</label><input id="ev" class="plain" inputmode="numeric" dir="ltr" value="${esc(r.parentPhone || "")}">` : `<label class="lb">المادة</label><select id="es" class="plain">${subs.map(x => `<option${x === r.subject ? " selected" : ""}>${esc(x)}</option>`).join("")}</select>`}
 <label class="lb">الإيميل (للقراءة فقط)</label><input class="plain" dir="ltr" value="${esc(r.email || "")}" readonly>
@@ -160,7 +161,7 @@ ${st ? `<label class="lb">رقم ولي الأمر</label><input id="ev" class="
 <button id="sv" class="btn p full" type="button">حفظ</button><p id="em" class="err" role="alert"></p></div>`;
     $("#bk", body).onclick = accounts;
     $("#sv", body).onclick = async () => {
-      const v = {name: $("#en", body).value.trim().replace(/\s+/g, " "), phone: digits($("#ep", body).value)};
+      const v = {name: $("#en", body).value.trim().replace(/\s+/g, " "), phone: digits($("#ep", body).value), gender: $("#eg", body).value};
       if (st) v.parent = digits($("#ev", body).value); else v.subject = $("#es", body).value;
       const m = $("#em", body), bad = checkAcc(r, v);
       if (bad) { m.textContent = bad; return; }

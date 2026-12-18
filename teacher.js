@@ -1,6 +1,6 @@
 import {db} from "./firebase.js";
 import {collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, deleteField} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {$, esc, toast, ic, SK, friendly, showErr} from "./ui.js";
+import {$, esc, toast, ic, SK, friendly, showErr, roleLabel} from "./ui.js";
 import {examBuilder} from "./exam.js";
 import {hwBuilder, hwSubView} from "./homework.js";
 import {examResults} from "./results.js";
@@ -33,7 +33,7 @@ const tel = n => n ? `<a href="tel:${esc(n)}" dir="ltr">${esc(n)}</a>` : "—";
 const exOut = a => (a.exits || []).filter(x => !(x.p && x.d <= 90));
 
 export async function renderTeacher(el, uid, d){
-  let lects = [], stu = [], cur = null, groups = [], gsel = null, gform = false, gmenu = false, gmsg = "", subsAll = [], subsErr = false, tab = "lec", addOpen = false, menu = null, pm = null, sq = "", showAll = false;
+  let lects = [], stu = [], cur = null, groups = [], gsel = null, gform = false, gmenu = false, gmsg = "", subsAll = [], subsErr = false, tab = "lec", addOpen = false, menu = null, pm = null, adding = null, sq = "", showAll = false;
   let info = {}, gr = null, grErr = false, grBusy = false, hl = null, hp = null;
   const loadSubs = async () => { try { subsAll = (await getDocs(query(collection(db, "subs"), where("teacherUid", "==", uid)))).docs.map(x => ({id: x.id, ...x.data()})); subsErr = false; } catch (e) { subsErr = true; } };
   const hc = id => { const n = subsAll.filter(s => s.partId === id).length; return n ? n + " تسليم" : "لسه ما حدش سلّم"; };
@@ -176,7 +176,7 @@ export async function renderTeacher(el, uid, d){
     : `<div class="codebox"><div><small class="muted">كود ${esc(gname(g))}</small><b>مقفول</b></div></div><p class="muted small">محدش جديد يقدر ينضم للمجموعة دي لحد ما تعمل كود جديد.</p><div class="macts"><button id="cn" class="btn p sm" type="button">إنشاء كود جديد</button></div>`;
   const groupCard = () => {
     const g = curG(), open = gform || !groups.length;
-    return `<div class="card tch"><b>${esc(d.name)}</b><small class="muted" style="display:block">مدرس · ${esc(d.subject)}</small>
+    return `<div class="card tch"><b>${esc(d.name)}</b><small class="muted" style="display:block">${roleLabel("teacher", d.gender)} · ${esc(d.subject)}</small>
 ${groups.length ? `<small class="muted" style="display:block;margin-top:10px">المجموعات (${groups.length} من ${MAXG})</small><div class="gl">${groups.map(x => `<button type="button" class="gc${x.id === gsel ? " on" : ""}" data-g="${x.id}"><b>${esc(gname(x))}</b><small>${stu.filter(y => y.groupId === x.id).length} طالب${x.code ? ` · <span dir="ltr">${esc(x.code)}</span>` : " · كود مقفول"}</small></button>`).join("")}</div>` : '<p class="muted small" style="margin-top:12px">اعمل أول مجموعة: اختار الصف وهيتولّد لها كود تبعته للطلاب.</p>'}
 <div class="acts"><button id="gn" class="btn s sm" type="button">+ مجموعة جديدة</button>${g ? '<button id="gm" class="btn s sm" type="button">⋯ إدارة المجموعة</button>' : ""}</div>
 ${open ? `<div style="margin-top:10px">${gForm("new")}<div class="acts"><button id="gc" class="btn p sm" type="button">إنشاء</button>${groups.length ? '<button id="gx" class="btn s sm" type="button">إلغاء</button>' : ""}</div></div>` : ""}
@@ -420,8 +420,19 @@ ${vis.map(l => `<div class="card" style="margin-top:14px"><b>${esc(l.title)}</b>
 
   function lecture(l){
     cur = l;
-    el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع للمحاضرات</button><div class="addrow" style="margin-top:12px"><input id="lt" value="${esc(l.title)}" aria-label="اسم المحاضرة"><button id="sv" class="btn s sm" type="button">حفظ الاسم</button></div><label class="lb">طريقة فتح الأجزاء للطالب</label><div class="roles">${[["ordered", "بالترتيب"], ["open", "مفتوحة"]].map(([k, t]) => `<button type="button" data-m="${k}" class="${l.mode === k ? "on" : ""}"><span>${t}</span></button>`).join("")}</div><p class="muted small">${l.mode === "open" ? "كل الأجزاء ظاهرة للطالب من الأول." : "الطالب يخلّص الجزء اللي قبله عشان يفتح اللي بعده."}</p>${l.mode === "ordered" ? '<button id="all" class="btn s sm" type="button">افتح الكل للطلاب</button>' : ""}</div>
-<div class="card" style="margin-top:14px"><h2 class="h">الأجزاء (${l.parts.length})</h2><div class="addrow"><input id="pt" placeholder="عنوان الجزء (اختياري)" aria-label="عنوان الجزء"></div><div class="roles three">${Object.entries(TYPES).map(([k, [t, i]]) => `<button type="button" data-add="${k}">${ic(i, 22)}<span>+ ${t}</span></button>`).join("")}</div><div id="ps">${l.parts.length ? l.parts.map((p, i) => `<div class="item"><div class="lrow"><span class="ic">${ic(TYPES[p.type][1])}</span><div class="lt"><b>${esc(p.title)}</b><small>${TYPES[p.type][0]}${p.type === "explain" ? " · " + mc(p) : p.type === "homework" ? " · " + hc(p.id) : ""}</small></div>${p.type === "exam" ? `<button class="btn s sm" type="button" data-ex="${i}">إعداد</button>` : p.type === "homework" ? `<button class="btn s sm" type="button" data-hwb="${i}">إعداد</button>` : `<button class="btn s sm" type="button" data-cb="${i}">المحتوى</button>`}<button class="ab mn" type="button" data-pm="${p.id}" aria-label="خيارات">⋯</button></div>${pm === p.id ? `<div class="macts">${i > 0 ? `<button class="btn s sm" type="button" data-act="pu" data-id="${i}">↑ لفوق</button>` : ""}${i < l.parts.length - 1 ? `<button class="btn s sm" type="button" data-act="pd" data-id="${i}">↓ لتحت</button>` : ""}<button class="btn s sm bad" type="button" data-act="px" data-id="${i}">مسح</button></div>` : ""}</div>`).join("") : '<p class="muted center">أضف أجزاء المحاضرة من الأزرار فوق.</p>'}</div></div>`;
+    /* المحاضرة 3 أقسام (الشرح، الواجب، الامتحان)، وكل قسم فيه عناصر ليها أسماء بتكتبها وتعدّلها */
+    const SECS = [["explain", "الشرح", "مثال: ملخص", "لسه مفيش شرح. اضغط + إضافة وسمّي أول فيديو أو ملف."], ["homework", "الواجب", "مثال: واجب على الدرس", "لسه مفيش واجب."], ["exam", "الامتحان", "مثال: امتحان على المحاضرة", "لسه مفيش امتحان."]];
+    const sib = (i, dir) => { for (let j = i + dir; j >= 0 && j < l.parts.length; j += dir) if (l.parts[j].type === l.parts[i].type) return j; return -1; };
+    const item = (p, i) => {
+      const up = sib(i, -1), dn = sib(i, 1);
+      return `<div class="item"><div class="lrow"><span class="ic">${ic(TYPES[p.type][1])}</span><div class="lt"><b>${esc(p.title)}</b><small>${p.type === "explain" ? mc(p) : p.type === "homework" ? hc(p.id) : "امتحان"}</small></div>${p.type === "exam" ? `<button class="btn s sm" type="button" data-ex="${i}">إعداد</button>` : p.type === "homework" ? `<button class="btn s sm" type="button" data-hwb="${i}">إعداد</button>` : `<button class="btn s sm" type="button" data-cb="${i}">المحتوى</button>`}<button class="ab mn" type="button" data-pm="${p.id}" aria-label="خيارات">⋯</button></div>${pm === p.id ? `<div class="macts"><button class="btn s sm" type="button" data-act="pn" data-id="${i}">تسمية</button>${up >= 0 ? `<button class="btn s sm" type="button" data-act="mv" data-id="${i}" data-to="${up}">↑ لفوق</button>` : ""}${dn >= 0 ? `<button class="btn s sm" type="button" data-act="mv" data-id="${i}" data-to="${dn}">↓ لتحت</button>` : ""}<button class="btn s sm bad" type="button" data-act="px" data-id="${i}">مسح</button></div>` : ""}</div>`;
+    };
+    const sec = ([k, tt, ph, em]) => {
+      const rows = l.parts.map((p, i) => [p, i]).filter(([p]) => p.type === k);
+      return `<div class="card" style="margin-top:14px"><div class="lrow"><span class="ic">${ic(TYPES[k][1], 22)}</span><div class="lt"><h2 class="h" style="margin:0">${tt} (${rows.length})</h2></div><button class="btn p sm" type="button" data-sa="${k}">+ إضافة</button></div>${adding === k ? `<div class="addrow" style="margin-top:10px"><input id="na" placeholder="اسم العنصر (${ph})" aria-label="اسم العنصر"><button id="nb" class="btn p sm" type="button">إضافة</button></div>` : ""}<div>${rows.length ? rows.map(([p, i]) => item(p, i)).join("") : `<p class="muted small">${em}</p>`}</div></div>`;
+    };
+    el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع للمحاضرات</button><div class="addrow" style="margin-top:12px"><input id="lt" value="${esc(l.title)}" aria-label="اسم المحاضرة"><button id="sv" class="btn s sm" type="button">حفظ الاسم</button></div><label class="lb">طريقة فتح الأجزاء للطالب</label><div class="roles">${[["ordered", "بالترتيب"], ["open", "مفتوحة"]].map(([k, t]) => `<button type="button" data-m="${k}" class="${l.mode === k ? "on" : ""}"><span>${t}</span></button>`).join("")}</div><p class="muted small">${l.mode === "open" ? "كل الأجزاء ظاهرة للطالب من الأول." : "الطالب يخلّص العنصر اللي قبله عشان يفتح اللي بعده: الشرح الأول، بعده الواجب، بعده الامتحان."}</p>${l.mode === "ordered" ? '<button id="all" class="btn s sm" type="button">افتح الكل للطلاب</button>' : ""}</div>
+${SECS.map(sec).join("")}`;
     $("#bk", el).onclick = home;
     el.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => examBuilder(el, uid, l, l.parts[+b.dataset.ex], () => lecture(l)));
     el.querySelectorAll("[data-hwb]").forEach(b => b.onclick = () => hwBuilder(el, uid, l, l.parts[+b.dataset.hwb], () => lecture(l)));
@@ -429,15 +440,21 @@ ${vis.map(l => `<div class="card" style="margin-top:14px"><b>${esc(l.title)}</b>
     $("#sv", el).onclick = () => run(async () => { const t = $("#lt", el).value.trim(); if (!t) return toast("اكتب الاسم"); await save(l, {title: t}); }, "تم الحفظ");
     el.querySelectorAll("[data-m]").forEach(b => b.onclick = () => run(async () => { await save(l, {mode: b.dataset.m}); lecture(l); }));
     const all = $("#all", el); if (all) all.onclick = () => run(async () => { await save(l, {mode: "open"}); lecture(l); }, "الأجزاء مفتوحة للطلاب");
-    el.querySelectorAll("[data-add]").forEach(b => b.onclick = () => run(async () => {
-      const k = b.dataset.add, t = $("#pt", el).value.trim() || TYPES[k][0];
-      await save(l, {parts: [...l.parts, {id: crypto.randomUUID(), type: k, title: t}]}); lecture(l);
-    }));
+    el.querySelectorAll("[data-sa]").forEach(b => b.onclick = () => { adding = adding === b.dataset.sa ? null : b.dataset.sa; lecture(l); const n = $("#na", el); if (n) n.focus(); });
+    const addIt = () => run(async () => {
+      const k = adding, n = $("#na", el); if (!k || !n) return;
+      const cnt = l.parts.filter(p => p.type === k).length, nm = n.value.trim() || TYPES[k][0] + " " + (cnt + 1);
+      await save(l, {parts: [...l.parts, {id: crypto.randomUUID(), type: k, title: nm}]}); adding = null; lecture(l);
+      const i = l.parts.length - 1;
+      if (k === "explain") content(l, i); else if (k === "homework") hwBuilder(el, uid, l, l.parts[i], () => lecture(l)); else examBuilder(el, uid, l, l.parts[i], () => lecture(l));
+    });
+    const nb = $("#nb", el); if (nb) { nb.onclick = addIt; $("#na", el).onkeydown = e => { if (e.key === "Enter") addIt(); }; }
     el.querySelectorAll("[data-pm]").forEach(b => b.onclick = () => { pm = pm === b.dataset.pm ? null : b.dataset.pm; lecture(l); });
-    el.querySelectorAll("#ps [data-act]").forEach(b => b.onclick = () => run(async () => {
+    el.querySelectorAll(".macts [data-act]").forEach(b => b.onclick = () => run(async () => {
       const i = +b.dataset.id, ps = [...l.parts], a = b.dataset.act;
-      if (a === "px") { if (!confirm("مسح الجزء ده؟")) return; ps.splice(i, 1); pm = null; }
-      else if (!swap(ps, i, a === "pu" ? i - 1 : i + 1)) return;
+      if (a === "px") { if (!confirm("مسح العنصر ده؟")) return; ps.splice(i, 1); pm = null; }
+      else if (a === "pn") { const nn = prompt("اسم العنصر", ps[i].title); if (nn === null || !nn.trim()) return; ps[i] = {...ps[i], title: nn.trim()}; }
+      else if (!swap(ps, i, +b.dataset.to)) return;
       await save(l, {parts: ps}); lecture(l);
     }));
   }
