@@ -302,3 +302,25 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .ytw>.vwf.on{opacity:.66}
 .ytbox:fullscreen .ytw>.vwf,.ytbox:-webkit-full-screen .ytw>.vwf{font-size:clamp(16px,2.4vw,28px)}
 .secH{margin:16px 0 2px;font-size:14px;font-weight:700;color:var(--primary)}
+
+/* الطباعة: ترويسة منظمة، ملخص، جدول مرتب، وورقة الطالب */
+.eh{border:2px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;break-inside:avoid}
+.ehl{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px}
+.ehl b{display:block;font-size:20px;color:var(--primary);line-height:1.2}.ehl small{color:var(--muted)}
+.ehg{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px}
+.ehi small{display:block;color:var(--muted);font-size:12px}.ehi b{font-size:15px}
+.sumg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 12px}
+.sumg div{border:1px solid var(--line);border-radius:10px;padding:6px 4px;text-align:center;break-inside:avoid}
+.sumg b{display:block;font-size:18px}.sumg small{color:var(--muted);font-size:11px}
+.rpt .tbl{font-size:13px}.rpt .tbl th small{display:block;font-weight:400;color:var(--muted)}
+.rpt .tbl tr:nth-child(even) td{background:var(--soft)}.absr td{color:var(--muted)}
+.pq{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;break-inside:avoid}
+.pqh{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:4px}.pqs{font-weight:700}
+.prt{display:none}
+@media print{.prt{display:block}.pg{break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}.rpt .tbl tr{break-inside:avoid}.rpt .tbl thead{display:table-header-group}}
+@media (min-width:600px){.ehg{grid-template-columns:repeat(3,1fr)}.sumg{grid-template-columns:repeat(8,1fr)}}
+.eh{padding:10px 12px;margin-bottom:10px}.ehl{padding-bottom:6px;margin-bottom:6px}
+.ehi{min-width:0}.ehi small{font-size:11px}.ehi b{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.sumg{gap:5px;margin-bottom:10px}.sumg b{font-size:16px}.sumg small{font-size:10px}
+.rpt .tbl th,.rpt .tbl td{padding:5px 6px}
+@media print{html,body{min-height:0!important;height:auto!important}.wrap,#app{min-height:0!important;padding-bottom:0!important;margin-bottom:0!important}.rpt{margin-bottom:0!important}}

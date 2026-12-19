@@ -17,3 +17,6 @@ export function downloadCsv(name, rows){
 
 /* ترويسة التقارير المطبوعة: لوجو واسم المنصة (الـ symbol موجود في index.html) */
 export const brandHead = (title, sub) => `<div class="rph"><svg viewBox="0 0 64 64" width="46" height="46" aria-hidden="true"><use href="#lg"/></svg><div><b>${BRAND}</b><small>${esc(sub || "منصة الامتحانات")}</small></div></div>${title ? `<h2 class="h">${esc(title)}</h2>` : ""}`;
+
+/* ترويسة الورقة المطبوعة في مربع منظم: لوجو المنصة ونوع الورقة، وتحتهم بيانات الامتحان (اللي مالهاش قيمة بتتشال) */
+export const examHeader = (rows, kind) => `<div class="eh"><div class="ehl"><svg viewBox="0 0 64 64" width="46" height="46" aria-hidden="true"><use href="#lg"/></svg><div><b>${BRAND}</b><small>${esc(kind || "منصة الامتحانات")}</small></div></div><div class="ehg">${rows.filter(r => r[1]).map(([k, v]) => `<div class="ehi"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div></div>`;
