@@ -353,3 +353,30 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 #intro.play .start{display:none}
 #intro .go{padding:18px 40px;border:0;border-radius:99px;background:linear-gradient(90deg,#C8922E,#F4D58D,#C8922E);color:#22180a;font-weight:700;font-size:20px;direction:rtl;animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 #f4d58d88}50%{transform:scale(1.06);box-shadow:0 0 0 14px #f4d58d00}}
+/* حالة الحساب */
+.sts{text-align:center;padding-bottom:30px}
+.sts .sc{position:relative;width:min(300px,100%);aspect-ratio:1;margin:10px auto 16px;direction:ltr}
+.sts .o{position:absolute;inset:0;border-radius:50%;border:1px solid var(--accent);opacity:.7;animation:stspin 9s linear infinite}
+.sts .o::after{content:"";position:absolute;top:-5px;left:50%;width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 16px 4px var(--accent)}
+.sts .o2{inset:9%;animation-duration:6s;animation-direction:reverse;border-style:dashed}
+@keyframes stspin{to{transform:rotate(360deg)}}
+.sts .idc,.sts .frost{position:absolute;inset:20.5% 22.5%;border-radius:20px}
+.sts .idc{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--surface);border:1px solid var(--accent);overflow:hidden;box-shadow:var(--shadow)}
+.sts .idc i{width:56px;height:56px;border-radius:50%;background:var(--accent);opacity:.4}
+.sts .idc b{width:60%;height:8px;border-radius:9px;background:var(--line)}
+.sts .idc b+b{width:42%}
+.sts .laser{position:absolute;left:0;right:0;height:3px;background:var(--accent);box-shadow:0 0 22px 8px var(--accent);animation:stscan 2.4s ease-in-out infinite alternate}
+@keyframes stscan{from{top:4%}to{top:94%}}
+.sts h1{margin:8px 0;font-size:26px}.sts p{color:var(--muted);margin:0 8px 16px}
+.sts .steps{display:flex;justify-content:center;gap:8px;font-size:13px}
+.sts .steps span{padding:7px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.sts .steps .now{border-color:var(--accent);animation:stpl 1.4s infinite}
+@keyframes stpl{50%{box-shadow:0 0 18px var(--accent)}}
+.sts .frost{display:none}
+.sts.ice .o{animation:none;border-color:#9fd8ff;opacity:.35}
+.sts.ice .o::after,.sts.ice .laser{display:none}
+.sts.ice .idc{border:2px solid #cdeeff;filter:saturate(.4)}
+.sts.ice .frost{display:block;background:linear-gradient(135deg,#d9f3ffaa,#8fc9f033 45%,#e8faffaa);animation:stfr 1.6s ease-out}
+.sts .frost svg{width:100%;height:100%}
+@keyframes stfr{from{opacity:0;clip-path:circle(0)}to{opacity:1;clip-path:circle(80%)}}
+@media (prefers-reduced-motion:reduce){.sts *{animation:none!important}}
