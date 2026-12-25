@@ -348,3 +348,8 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 #intro.name .tg{opacity:1}
 #intro .skip{position:absolute;left:14px;top:calc(14px + env(safe-area-inset-top,0px));padding:8px 18px;border:0;border-radius:30px;background:#000a;color:#fff}
 @media print{#intro{display:none}}
+/* شاشة بداية المقدمة */
+#intro .start{position:absolute;inset:0;display:grid;place-items:center;background:#0b1220a6}
+#intro.play .start{display:none}
+#intro .go{padding:18px 40px;border:0;border-radius:99px;background:linear-gradient(90deg,#C8922E,#F4D58D,#C8922E);color:#22180a;font-weight:700;font-size:20px;direction:rtl;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 #f4d58d88}50%{transform:scale(1.06);box-shadow:0 0 0 14px #f4d58d00}}

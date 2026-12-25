@@ -4,7 +4,7 @@ try { seen = !!(localStorage.getItem("introSeen") || localStorage.getItem("lastR
 if (!seen && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
   const el = document.createElement("div");
   el.id = "intro";
-  el.innerHTML = '<div class="st"><video src="intro.mp4" playsinline preload="auto"></video><svg viewBox="0 0 360 100" role="img" aria-label="Examora"><text x="180" y="60" text-anchor="middle">Examora</text><path d="M70 78Q180 96 292 70"></path></svg><div class="tg">امتحانك وواجبك في مكان واحد</div></div><button class="skip" type="button">تخطي</button>';
+  el.innerHTML = '<div class="st"><video src="intro.mp4" playsinline preload="auto"></video><svg viewBox="0 0 360 100" role="img" aria-label="Examora"><text x="180" y="60" text-anchor="middle">Examora</text><path d="M70 78Q180 96 292 70"></path></svg><div class="tg">امتحانك وواجبك في مكان واحد</div></div><div class="start"><button class="go" type="button">ابدأ رحلتك 📚</button></div><button class="skip" type="button">تخطي</button>';
   document.body.appendChild(el);
   const v = el.querySelector("video");
   let done = false, guard;
@@ -21,11 +21,13 @@ if (!seen && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
   v.onended = finish;
   v.onerror = close;
   el.querySelector(".skip").onclick = close;
-  guard = setTimeout(close, 15000);
-  /* نجرّب بالصوت، ولو المتصفح منعه نشغّل صامت وأول لمسة تفتحه */
-  v.play().catch(() => {
-    v.muted = true;
-    el.addEventListener("click", () => { if (!done && !v.ended) v.muted = false; }, {once: true});
-    v.play().catch(close);
-  });
+  /* شاشة البداية: لقطة ثابتة من الفيديو، ولمسة الزرار هي اللي بتسمح بالصوت */
+  v.onloadedmetadata = () => { if (!el.classList.contains("play")) v.currentTime = 2.5; };
+  el.querySelector(".go").onclick = () => {
+    el.classList.add("play");
+    v.currentTime = 0;
+    v.muted = false;
+    guard = setTimeout(close, 15000);
+    v.play().catch(() => { v.muted = true; v.play().catch(close); });
+  };
 }
