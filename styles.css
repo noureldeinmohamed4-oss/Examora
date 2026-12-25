@@ -11,9 +11,6 @@ header{display:flex;align-items:center;gap:12px;padding:6px 0 14px;min-height:52
 .name{font-weight:700;font-size:24px;direction:ltr;letter-spacing:.3px}
 .tools{display:flex;align-items:center;gap:10px;margin-inline-start:auto}
 button,input,select{font:inherit}button{cursor:pointer}
-.sw{direction:ltr;position:relative;width:68px;height:34px;border-radius:99px;border:1px solid var(--line);background:var(--surface);padding:0;box-shadow:0 2px 8px rgba(0,0,0,.06)}
-.knob{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;transition:transform .25s}
-.sw[aria-checked="false"] .knob{transform:translateX(34px)}
 .ib{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:22px;box-shadow:var(--shadow)}
 .auth{padding:28px 22px 22px;text-align:center}
@@ -324,3 +321,30 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .sumg{gap:5px;margin-bottom:10px}.sumg b{font-size:16px}.sumg small{font-size:10px}
 .rpt .tbl th,.rpt .tbl td{padding:5px 6px}
 @media print{html,body{min-height:0!important;height:auto!important}.wrap,#app{min-height:0!important;padding-bottom:0!important;margin-bottom:0!important}.rpt{margin-bottom:0!important}}
+
+/* مود الغروب */
+:root[data-theme="sunset"]{--bg:#2D2639;--surface:#3B3149;--ink:#F8EEF3;--muted:#C5B3C9;--primary:#F0A57E;--primary2:#D9829B;--on-primary:#2D1B12;--accent:#F2B38A;--line:#5A4A69;--soft:#493B59;--bad:#FFABA0;--g1:#6A5388;--g2:#8A4F5E;--shadow:0 12px 40px rgba(20,10,30,.45);color-scheme:dark}
+/* زرار المودات */
+.tri{direction:ltr;position:relative;display:flex;padding:2px;border-radius:99px;border:1px solid var(--line);background:var(--surface);--w:30px}
+.tri button{position:relative;width:var(--w);height:30px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);display:grid;place-items:center}
+.tri button[aria-pressed="true"]{color:var(--on-primary)}
+.tri .knob{position:absolute;top:2px;left:2px;width:var(--w);height:30px;border-radius:50%;background:var(--primary);transform:translateX(calc(var(--i,0)*var(--w)));transition:transform .35s cubic-bezier(.34,1.4,.64,1)}
+@media (max-width:420px){header{gap:8px}.name{font-size:18px}.brand{gap:6px}.brand svg{width:32px;height:32px}.tri{--w:28px}}
+.mds{display:flex;gap:6px;flex-wrap:wrap}.mds button{flex:1}.mds button[aria-pressed="true"]{background:var(--primary);color:var(--on-primary)}
+.tk{display:flex;align-items:center;gap:8px;margin-top:12px}
+/* المقدمة */
+#intro{position:fixed;inset:0;z-index:999;overflow:hidden;background:#111827;transition:opacity .8s}
+#intro.out{opacity:0;pointer-events:none}
+#intro .st{position:absolute;left:50%;top:50%;width:max(100vw,56.25vh);height:max(100vh,177.78vw);transform:translate(-50%,-50%);container-type:inline-size;direction:ltr}
+#intro video{width:100%;height:100%;object-fit:cover}
+#intro svg{position:absolute;left:0;top:25%;width:100%;overflow:visible}
+#intro text{font:italic 800 62px "Playfair Display",Georgia,serif;fill:#14213D;fill-opacity:0;stroke:#14213D;stroke-width:1.2;stroke-dasharray:420;stroke-dashoffset:420}
+#intro path{fill:none;stroke:#C8922E;stroke-width:4;stroke-linecap:round;stroke-dasharray:300;stroke-dashoffset:300}
+#intro.name text{animation:iw 2.2s ease forwards,if .8s 1.5s forwards}
+#intro.name path{animation:iw .9s 1.8s ease forwards}
+@keyframes iw{to{stroke-dashoffset:0}}
+@keyframes if{to{fill-opacity:1}}
+#intro .tg{position:absolute;top:40.5%;width:100%;text-align:center;direction:rtl;color:#14213D;font-weight:700;font-size:4.2cqw;opacity:0;transition:opacity 1s 2.2s}
+#intro.name .tg{opacity:1}
+#intro .skip{position:absolute;left:14px;top:calc(14px + env(safe-area-inset-top,0px));padding:8px 18px;border:0;border-radius:30px;background:#000a;color:#fff}
+@media print{#intro{display:none}}

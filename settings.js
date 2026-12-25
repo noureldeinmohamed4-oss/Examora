@@ -3,6 +3,7 @@ import {doc, getDoc, getDocs, collection, query, where} from "https://www.gstati
 import {$, esc, state, toast, ic, SK, friendly, roleLabel} from "./ui.js";
 import {digits, phoneOk, emailOk, savePhone, pwCheck, pwErr, changePassword, requestEmailChange} from "./account.js";
 import {fdt, tms} from "./time.js";
+import {getMode, setMode, tick, tickOn, setTick} from "./theme.js";
 
 const RN = {student: "طالب", teacher: "مدرس", admin: "أدمن"};
 const SN = {active: "مفعّل", pending: "قيد المراجعة", suspended: "موقوف"};
@@ -45,10 +46,15 @@ ${d.createdAt ? `<div class="sx">${row("تاريخ التسجيل", esc(fdt(tms(
 ${st && lk.length ? `<div class="sx"><div class="sr"><div><span class="srl">المدرسين</span>${lk.map(l => `<span class="srv">${esc(l.t)} · ${esc(l.s || "")}${l.g ? " · " + esc(l.g) : ""}</span>`).join("")}</div></div></div>` : ""}</div></div>`;
   el.innerHTML = `<div class="set"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع للرئيسية</button>
 <div class="card sc"><div class="sav" aria-hidden="true">${esc((nm || "؟").trim().charAt(0))}</div><div><b>${esc(nm)}</b><small class="muted" style="display:block">${roleLabel(me.role, d.gender)}${ad ? "" : " · " + (SN[d.status] || esc(d.status || ""))}</small></div></div>
-${person}${sec}${info}<p class="center"><button id="pol" class="lnk" type="button">سياسة الخصوصية والإرشادات</button></p></div>`;
+${person}${sec}${info}<div><p class="sgt">المظهر</p><div class="sl"><div class="sx"><div class="mds">${[["auto", "تلقائي"], ["light", "فاتح"], ["sunset", "غروب"], ["dark", "داكن"]].map(([v, t]) => `<button class="btn s sm" type="button" data-md="${v}">${t}</button>`).join("")}</div><label class="tk"><input type="checkbox" id="tk"> صوت تكة عند تغيير المود</label></div></div></div><p class="center"><button id="pol" class="lnk" type="button">سياسة الخصوصية والإرشادات</button></p></div>`;
 
   el.querySelectorAll(".eye").forEach(b => b.onclick = () => { const i = b.parentNode.querySelector("input"), s = i.type === "password"; i.type = s ? "text" : "password"; b.innerHTML = ic(s ? "eyeoff" : "eye"); });
   $("#bk", el).onclick = goHome;
+  const marks = () => el.querySelectorAll("[data-md]").forEach(b => b.setAttribute("aria-pressed", b.dataset.md === getMode()));
+  el.querySelectorAll("[data-md]").forEach(b => b.onclick = () => { setMode(b.dataset.md); tick(document.documentElement.dataset.theme); marks(); });
+  marks();
+  $("#tk", el).checked = tickOn();
+  $("#tk", el).onchange = e => setTick(e.target.checked);
   $("#pol", el).onclick = () => import("./policy.js").then(m => m.openPolicy());
   const eds = () => el.querySelectorAll(".sed");
   const closeAll = () => eds().forEach(x => { x.hidden = true; });

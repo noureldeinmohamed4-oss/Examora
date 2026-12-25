@@ -3,7 +3,7 @@ import {onAuthStateChanged, signOut} from "https://www.gstatic.com/firebasejs/10
 import {doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {$, esc, state, ic, showErr, errBox, POLICY_V, roleLabel} from "./ui.js";
 import {syncClock, now} from "./time.js";
-import {initTheme, onTheme, setMode} from "./theme.js";
+import {initTheme, onTheme, setMode, tick} from "./theme.js";
 import {openMenu, closeMenu} from "./menu.js";
 
 window.__booted = true;
@@ -15,10 +15,12 @@ const loadMod = async n => { try { return await mod(n); } catch (e) { showErr(ap
 try { const lr = localStorage.getItem("lastRole"); mod(MODS[lr] ? lr : "auth").catch(() => {}); } catch (e) {}
 const app = $("#app"), root = document.documentElement, th = $("#th"), lo = $("#lo"), hb = $("#hb"), mn = $("#mn");
 const RN = {student: "طالب", teacher: "مدرس", admin: "أدمن"};
-/* مفتاح الشمس والقمر زي ما كان. التلقائي بالوقت شغّال لحد ما الطالب يقلبه بنفسه */
-const isDark = () => root.dataset.theme === "dark";
-const lab = () => { const d = isDark(); th.setAttribute("aria-checked", d); th.setAttribute("aria-label", d ? "الوضع الداكن" : "الوضع الفاتح"); th.querySelector(".knob").innerHTML = ic(d ? "moon" : "sun", 16); };
-th.onclick = () => { setMode(isDark() ? "light" : "dark"); lab(); };
+/* تلت مودات: فاتح وغروب وداكن. التلقائي بالوقت شغّال لحد ما المستخدم يختار */
+const TH = [["light", "الوضع الفاتح", "sun"], ["sunset", "وضع الغروب", null], ["dark", "الوضع الداكن", "moon"]];
+const sunset = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 4v5M9 7l3 3 3-3M5 12l1.5 1M19 12l-1.5 1"/></svg>';
+th.innerHTML = '<span class="knob"></span>' + TH.map(([m, t, i]) => `<button type="button" data-m="${m}" aria-label="${t}">${i ? ic(i, 16) : sunset}</button>`).join("");
+const lab = () => { const i = TH.findIndex(x => x[0] === root.dataset.theme); th.style.setProperty("--i", i < 0 ? 0 : i); th.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-pressed", j === i)); };
+th.querySelectorAll("button").forEach(b => b.onclick = () => { setMode(b.dataset.m); tick(b.dataset.m); });
 onTheme(lab);
 initTheme();
 lab();
