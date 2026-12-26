@@ -6,7 +6,7 @@ import {downloadCsv, brandHead} from "./report.js";
 import {SUBJECTS, digits, checkAcc, saveAcc} from "./account.js";
 
 const TABS = [["pending","قيد المراجعة"],["active","مفعّلة"],["frozen","مجمّدة"],["banned","محظورة"]];
-export const ADMIN_NAV = [["home","مركز القيادة","home"],["acc","المستخدمين","users"],["tea","المدرسين والمحتوى","book"],["rep","التقارير","exam"],["err","الأخطاء","net"],["mnt","صيانة","gear"]];
+export const ADMIN_NAV = [["home","مركز القيادة","home"],["acc","المستخدمين","users"],["tea","المدرسين والمحتوى","book"],["rep","التقارير","exam"],["dev","الأجهزة","phone"],["err","الأخطاء","net"],["mnt","صيانة","gear"]];
 let sec = "home", go = null;
 export const adminSec = () => sec;
 export const goAdmin = k => { if (go) go(k); };
@@ -24,7 +24,7 @@ export function renderAdmin(el, start){
   if (start) sec = start;
   el.innerHTML = `<div id="ls"></div>`;
   const body = $("#ls", el);
-  go = k => { sec = k; scrollTo(0, 0); ({home, acc: accounts, tea: teachers, rep: overview, err: errorsView, mnt: maintenance})[k](); };
+  go = k => { sec = k; scrollTo(0, 0); ({home, acc: accounts, tea: teachers, rep: overview, err: errorsView, mnt: maintenance, dev: devices})[k](); };
 
   /* ---------- مركز القيادة ---------- */
   async function home(){
@@ -50,6 +50,22 @@ ${wait ? `<button id="gp" class="btn p full" type="button">${nf(wait)} طلب ت
     $("#ex", body).onclick = exportAccounts;
     $("#rf", body).onclick = home;
     const gp = $("#gp", body); if (gp) gp.onclick = () => { accTab = "pending"; go("acc"); };
+  }
+
+  /* ---------- أجهزة الطلاب والمدرسين (من سجل فتح المنصة) ---------- */
+  async function devices(){
+    body.innerHTML = LOAD;
+    const G = new Map();
+    try {
+      (await getDocs(query(collection(db, "logins"), orderBy("at", "desc"), limit(300)))).docs.forEach(x => { const d = x.data(); if (!G.has(d.uid)) G.set(d.uid, []); G.get(d.uid).push(d); });
+    } catch (e) { body.innerHTML = ERR; return; }
+    const R = await Promise.all([...G].map(async ([uid, L]) => { let u = {}; try { const z = await getDoc(doc(db, "users", uid)); if (z.exists()) u = z.data(); } catch (e) {} return {u, L}; }));
+    if (sec !== "dev") return;
+    const os = a => /iPhone/.test(a) ? "آيفون" : /iPad/.test(a) ? "آيباد" : /Android/.test(a) ? "أندرويد" : /Windows/.test(a) ? "كمبيوتر ويندوز" : /Mac OS/.test(a) ? "ماك" : /Linux/.test(a) ? "لينكس" : "جهاز غير معروف";
+    const br = a => /SamsungBrowser/.test(a) ? "متصفح سامسونج" : /EdgA?\//.test(a) ? "Edge" : /OPR\//.test(a) ? "Opera" : /Firefox|FxiOS/.test(a) ? "Firefox" : /Chrome|CriOS/.test(a) ? "Chrome" : /Safari/.test(a) ? "Safari" : "";
+    const dev = a => os(a || "") + (br(a || "") ? " · " + br(a || "") : "");
+    body.innerHTML = `<div class="card"><h2 class="h">الأجهزة</h2><p class="muted small">من آخر 300 مرة فتحوا فيها المنصة. موديل الموبايل المتصفح غالباً مبيبعتهوش.</p><input id="dq" placeholder="بحث بالاسم أو الـ IP">${R.map(({u, L}) => `<div class="item"><b>${esc(u.name || "حساب محذوف")}</b><small>${u.role ? roleLabel(u.role, u.gender) : ""}</small>${[...new Set(L.map(x => dev(x.ua)))].map(n => { const x = L.find(z => dev(z.ua) === n); return `<small>📱 ${esc(n)} · ${esc(fdt(tms(x.at)))}</small><small dir="ltr">${esc(x.ip || "IP غير مسجّل")}</small>`; }).join("")}</div>`).join("") || '<p class="muted center">لسه مفيش سجل.</p>'}</div>`;
+    $("#dq", body).oninput = e => { const k = e.target.value.trim().toLowerCase(); body.querySelectorAll(".item").forEach(i => { i.hidden = !i.textContent.toLowerCase().includes(k); }); };
   }
 
   /* رسالة اختيارية قبل التجميد أو الحظر */
