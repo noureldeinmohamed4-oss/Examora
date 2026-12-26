@@ -32,7 +32,7 @@ let me = null, page = "home";   /* me = {uid, role, d, status} */
 /* شاشات حالة الحساب: محطة الفحص (تحت المراجعة) والحساب المتجمّد (موقوف) */
 const stage = '<div class="sc" aria-hidden="true"><div class="o"></div><div class="o o2"></div><div class="idc"><i></i><b></b><b></b><div class="laser"></div></div><div class="frost"><svg viewBox="0 0 164 176" fill="none" stroke="#fff" stroke-width="1.5"><path d="M0 30l40 22 12 30 36 12M52 82l-24 28M164 140l-44-12-18-32M120 128l-8 48"/><g transform="translate(60 62)" stroke="#14405f" stroke-width="4" stroke-linecap="round"><rect x="4" y="22" width="36" height="28" rx="6" fill="#eaf8ff"/><path d="M12 22v-8a10 10 0 0 1 20 0v8"/></g></svg></div></div>';
 const pendingHtml = `<div class="sts wait">${stage}<h1>ملفك في محطة الفحص</h1><p>الأدمن بيراجع حسابك، وأول ما يوافق هتدخل على طول.</p><div class="steps"><span>✓ اتسجّلت</span><span class="now">بنراجع</span><span>تدخل</span></div></div>`;
-const offHtml = `<div class="sts ice">${stage}<h1>حسابك متجمّد</h1><p>الحساب موقوف حالياً.</p><button class="btn s sm" type="button" data-out>خروج</button></div>`;
+const offHtml = d => `<div class="sts ice">${stage}<h1>${d && d.banned ? "حسابك محظور" : "حسابك متجمّد"}</h1><p>${d && d.note ? esc(d.note) : "الحساب موقوف حالياً."}</p><button class="btn s sm" type="button" data-out>خروج</button></div>`;
 /* بنرسم الشاشة مرة واحدة علشان الحركة متعيدش مع كل فحص */
 const showSt = (cls, html) => { if (!$(".sts." + cls, app)) app.innerHTML = html; };
 app.addEventListener("click", e => { if (e.target.closest("[data-out]")) signOut(auth); });
@@ -41,7 +41,7 @@ const home = () => {
   if (!me) return;
   const m0 = me;
   if (m0.status === "pending") showSt("wait", pendingHtml);
-  else if (m0.status === "suspended") showSt("ice", offHtml);
+  else if (m0.status === "suspended") showSt("ice", offHtml(m0.d));
   else {
     const k = m0.role === "admin" ? "admin" : m0.role === "student" ? "student" : "teacher";
     loadMod(k).then(m => { if (m && me === m0) { if (k === "admin") m.renderAdmin(app); else if (k === "student") m.renderStudent(app, m0.uid, m0.d); else m.renderTeacher(app, m0.uid, m0.d); } });
@@ -49,9 +49,14 @@ const home = () => {
 };
 const settings = () => { if (!me) return; page = "settings"; loadMod("settings").then(m => { if (m && me) m.renderSettings(app, me, home); }); };
 const updMn = () => { mn.hidden = !(me && me.status === "active"); };
-mn.onclick = () => {
-  const items = [];
-  if (me && me.status === "active") {
+mn.onclick = async () => {
+  const items = [], A = me && me.role === "admin" ? await loadMod("admin") : null;
+  if (!me) return;
+  if (A) {
+    A.ADMIN_NAV.forEach(([k, label, icon]) => items.push({label, icon, active: page === "home" && A.adminSec() === k,
+      on: () => { if (page === "home" && $("#ls", app)) A.goAdmin(k); else { page = "home"; A.renderAdmin(app, k); } }}));
+    items.push({label: "الإعدادات", icon: "gear", on: settings, active: page === "settings"});
+  } else if (me.status === "active") {
     items.push({label: "الرئيسية", icon: "home", on: home, active: page === "home"});
     items.push({label: "الإعدادات", icon: "gear", on: settings, active: page === "settings"});
   }
@@ -122,7 +127,7 @@ async function route(u){
   try { localStorage.setItem("lastRole", d.role); } catch (e) {}
   updMn();
   if (d.status === "pending") { if (page === "home") showSt("wait", pendingHtml); pt = setTimeout(() => route(auth.currentUser), 30000); }
-  else if (d.status === "suspended") { if (page === "home") showSt("ice", offHtml); }
+  else if (d.status === "suspended") { if (page === "home") showSt("ice", offHtml(d)); }
   else if (d.role === "student") { syncEmail(u); if (page === "home" && !$(".stu", app)) { const m = await loadMod("student"); if (m && page === "home" && !$(".stu", app)) m.renderStudent(app, u.uid, d); } }
   else if (d.role === "teacher") { syncEmail(u); if (page === "home" && !$(".tch", app)) { const m = await loadMod("teacher"); if (m && page === "home" && !$(".tch", app)) m.renderTeacher(app, u.uid, d); } }
   else app.innerHTML = `<div class="card center"><h2 class="h">أهلاً ${esc(d.name.split(" ")[0])}</h2><p class="muted">${d.role === "teacher" ? "مدرس · " + esc(d.subject) : "طالب"}</p>${d.role === "teacher" ? `<p>كودك<br><b class="code" dir="ltr">${esc(d.code)}</b></p>` : ""}<p class="muted">المحاضرات والامتحانات قريباً</p></div>`;

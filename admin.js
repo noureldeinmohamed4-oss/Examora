@@ -5,8 +5,11 @@ import {finished, endAt, fdt, tms, now} from "./time.js";
 import {downloadCsv, brandHead} from "./report.js";
 import {SUBJECTS, digits, checkAcc, saveAcc} from "./account.js";
 
-const TABS = [["pending","قيد المراجعة"],["active","مفعّلة"],["suspended","موقوفة"]];
-const TOP = [["ovr","نظرة عامة"],["acc","الحسابات"],["cnt","المدرسين والمحتوى"],["err","الأخطاء"],["mnt","صيانة"]];
+const TABS = [["pending","قيد المراجعة"],["active","مفعّلة"],["frozen","مجمّدة"],["banned","محظورة"]];
+export const ADMIN_NAV = [["home","مركز القيادة","home"],["acc","المستخدمين","users"],["tea","المدرسين والمحتوى","book"],["rep","التقارير","exam"],["err","الأخطاء","net"],["mnt","صيانة","gear"]];
+let sec = "home", go = null;
+export const adminSec = () => sec;
+export const goAdmin = k => { if (go) go(k); };
 const SUB = [["lec","المحاضرات"],["exm","الامتحانات"],["hw","الواجبات"],["stu","الطلاب"]];
 const TN = {explain:"شرح", homework:"واجب", exam:"امتحان"};
 const tel = n => n ? `<a href="tel:${esc(n)}" dir="ltr">${esc(n)}</a>` : "";
@@ -16,14 +19,46 @@ const ERR = errBox("net", "تعذّر التحميل", "اتأكد من النت
 const get = async (c, ...w) => (await getDocs(query(collection(db, c), ...w))).docs.map(x => ({id: x.id, ...x.data()}));
 const back = (id, t = "رجوع") => `<button id="${id}" class="lnk" type="button">${ic("back", 18)} ${t}</button>`;
 
-export function renderAdmin(el){
-  let sec = "ovr", accTab = "pending";
-  el.innerHTML = `<div class="card"><h2 class="h">لوحة الأدمن</h2><div class="tabs" id="top"></div></div><div id="ls" style="margin-top:14px"></div>`;
-  const top = $("#top", el), body = $("#ls", el);
-  const drawTop = () => {
-    top.innerHTML = TOP.map(([k,t]) => `<button type="button" data-s="${k}" class="${k===sec?"on":""}">${t}</button>`).join("");
-    top.querySelectorAll("button").forEach(b => b.onclick = () => { sec = b.dataset.s; drawTop(); sec === "ovr" ? overview() : sec === "acc" ? accounts() : sec === "mnt" ? maintenance() : sec === "err" ? errorsView() : teachers(); });
-  };
+export function renderAdmin(el, start){
+  let accTab = "pending";
+  if (start) sec = start;
+  el.innerHTML = `<div id="ls"></div>`;
+  const body = $("#ls", el);
+  go = k => { sec = k; scrollTo(0, 0); ({home, acc: accounts, tea: teachers, rep: overview, err: errorsView, mnt: maintenance})[k](); };
+
+  /* ---------- مركز القيادة ---------- */
+  async function home(){
+    body.innerHTML = LOAD;
+    const t = now(), from = new Date(t - 30 * 864e5);
+    const U = r => cntq("users", where("role", "==", r), where("status", "==", "active"));
+    const [st, te, wait, opens, ungraded] = await Promise.all([U("student"), U("teacher"),
+      cntq("users", where("status", "==", "pending")), cntq("logins", where("at", ">=", new Date(t - 864e5))), cntq("subs", where("graded", "==", false))]);
+    let nu = null;
+    try { nu = (await get("users", where("createdAt", ">=", from))).sort((a, b) => tms(b.createdAt) - tms(a.createdAt)); } catch (e) {}
+    if (sec !== "home") return;
+    const days = Array(30).fill(0);
+    (nu || []).forEach(u => { const i = Math.floor((tms(u.createdAt) - from.getTime()) / 864e5); if (i >= 0) days[Math.min(29, i)]++; });
+    const max = Math.max(1, ...days), pts = days.map((v, i) => `${(i * 300 / 29).toFixed(1)},${(84 - v / max * 76).toFixed(1)}`).join(" ");
+    const card = (v, l, i, s) => `<div class="kc"><span>${ic(i, 20)}</span><small>${l}</small><b>${nf(v)}</b><small>${s}</small></div>`;
+    const added = r => nu ? "+" + nf(nu.filter(u => u.role === r).length) + " في 30 يوم" : "";
+    body.innerHTML = `<h2 class="h">${new Date(t).getHours() < 12 ? "صباح الخير" : "مساء الخير"}، مدير Examora 👋</h2><p class="muted">ملخص المنصة دلوقتي.</p>
+<div class="acts" style="margin-bottom:14px"><button id="ex" class="btn s sm" type="button">تصدير الحسابات</button><button id="rf" class="btn p sm" type="button">تحديث البيانات</button></div>
+${wait ? `<button id="gp" class="btn p full" type="button">${nf(wait)} طلب تسجيل مستني موافقتك</button>` : ""}
+<div class="kg">${card(st, "الطلاب", "users", added("student"))}${card(te, "المدرسين", "cap", added("teacher"))}${card(opens, "فتحات المنصة", "login", "آخر 24 ساعة")}${card(ungraded, "واجبات بانتظار التصحيح", "doc", "عند كل المدرسين")}</div>
+<div class="card"><p class="sgt">نمو التسجيلات (30 يوم)</p>${nu ? `<svg class="gch" viewBox="0 0 300 90" role="img" aria-label="التسجيلات اليومية خلال 30 يوم"><polygon points="0,90 ${pts} 300,90"/><polyline points="${pts}"/></svg><p class="muted small">${nf(nu.length)} حساب جديد · أعلى يوم: ${nf(Math.max(...days))}</p>` : '<p class="muted">تعذّر تحميل الرسمة.</p>'}</div>
+<div class="card" style="margin-top:14px"><p class="sgt">آخر التسجيلات</p>${(nu || []).slice(0, 5).map(u => `<div class="item"><b>${esc(u.name)}</b><small>${roleLabel(u.role, u.gender)} · ${esc(fdt(tms(u.createdAt)))}</small></div>`).join("") || '<p class="muted">مفيش تسجيلات جديدة.</p>'}</div>`;
+    $("#ex", body).onclick = exportAccounts;
+    $("#rf", body).onclick = home;
+    const gp = $("#gp", body); if (gp) gp.onclick = () => { accTab = "pending"; go("acc"); };
+  }
+
+  /* رسالة اختيارية قبل التجميد أو الحظر */
+  const ask = (title, withMsg) => new Promise(res => {
+    const d = document.createElement("div"); d.className = "asheet";
+    d.innerHTML = `<div class="card"><h2 class="h">${esc(title)}</h2>${withMsg ? '<textarea class="plain" maxlength="300" placeholder="رسالة تظهر للشخص (اختياري)"></textarea>' : ""}<div class="acts"><button class="btn p sm" type="button" data-ok>تأكيد</button><button class="btn s sm" type="button">إلغاء</button></div></div>`;
+    document.body.appendChild(d);
+    d.onclick = e => { const b = e.target.closest("button"); if (!b && e.target !== d) return; const t = d.querySelector("textarea"); d.remove(); res(b && b.hasAttribute("data-ok") ? (t ? t.value.trim() : "") : null); };
+  });
 
   /* ---------- نظرة عامة (أرقام بالعدّ بس، من غير ما نقرا المستندات) ---------- */
   const cntq = async (c, ...w) => { try { return (await getCountFromServer(query(collection(db, c), ...w))).data().count; } catch (e) { return null; } };
@@ -55,7 +90,7 @@ ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} �
 <div class="card" style="margin-top:14px"><p class="sgt">آخر فتحات للمنصة</p>${rec.map(x => `<div class="item"><b>${esc(nm[x.uid] || "حساب")}</b><small dir="ltr">${esc(x.ip || "IP غير مسجّل")}</small><small>${esc(fdt(tms(x.at)))}</small></div>`).join("") || '<p class="muted">لسه مفيش سجل.</p>'}</div>
 <div class="card noprint" style="margin-top:14px"><p class="sgt">تقدير الحمل (تقريبي)</p><div class="bar"><i style="width:${pc}%"></i></div><p class="muted small">القراءات المتوقعة آخر 24 ساعة: حوالي ${nf(est)} من 50,000 (${nf(pc)}%). رقم تقريبي جدًا مبني على عدد الفتحات والمحاولات، والرقم الحقيقي في Firebase ← Usage.</p></div>
 <div class="card noprint" style="margin-top:14px"><p class="sgt">تقارير</p><button id="rt" class="btn s full" type="button">تقرير المدرسين</button><button id="ra" class="btn s full" type="button">تصدير الحسابات (CSV)</button><button id="rp" class="btn s full" type="button">طباعة النظرة العامة / حفظ PDF</button></div>`;
-    const gp = $("#gp", body); if (gp) gp.onclick = () => { sec = "acc"; accTab = "pending"; drawTop(); accounts(); };
+    const gp = $("#gp", body); if (gp) gp.onclick = () => { accTab = "pending"; go("acc"); };
     $("#rt", body).onclick = teacherReport;
     $("#ra", body).onclick = exportAccounts;
     $("#rp", body).onclick = () => window.print();
@@ -93,15 +128,15 @@ ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} �
   async function exportAccounts(){
     toast("جاري التجهيز…");
     try {
-      const L = await get("users"), RL = {student: "طالب", teacher: "مدرس"}, ST = {active: "مفعّل", pending: "قيد المراجعة", suspended: "موقوف"};
-      downloadCsv("الحسابات.csv", [["الاسم", "النوع", "الحالة", "المادة", "تاريخ التسجيل"], ...L.map(x => [x.name, RL[x.role] || x.role, ST[x.status] || x.status, x.subject || "", x.createdAt ? fm(tms(x.createdAt)) : ""])]);
+      const L = await get("users"), RL = {student: "طالب", teacher: "مدرس"}, ST = {active: "مفعّل", pending: "قيد المراجعة", suspended: "مجمّد"};
+      downloadCsv("الحسابات.csv", [["الاسم", "النوع", "الحالة", "المادة", "تاريخ التسجيل"], ...L.map(x => [x.name, RL[x.role] || x.role, x.banned ? "محظور" : ST[x.status] || x.status, x.subject || "", x.createdAt ? fm(tms(x.createdAt)) : ""])]);
     } catch (e) { toast(friendly(e)); }
   }
 
   /* ---------- الحسابات ---------- */
   function accounts(){
-    let tab = accTab, rows = [], q = "";
-    body.innerHTML = `<div class="card"><div class="tabs" id="tb"></div><input id="q" placeholder="بحث بالاسم أو الرقم"><div id="al"></div></div>`;
+    let tab = accTab, rows = [], q = "", role = "";
+    body.innerHTML = `<div class="card"><div class="tabs" id="tb"></div><input id="q" placeholder="بحث بالاسم أو الرقم"><select id="rl" class="plain"><option value="">طلاب ومدرسين</option><option value="student">طلاب بس</option><option value="teacher">مدرسين بس</option></select><div id="al"></div></div>`;
     const al = $("#al", body), tb = $("#tb", body);
     const drawTabs = () => {
       tb.innerHTML = TABS.map(([k,t]) => `<button type="button" data-t="${k}" class="${k===tab?"on":""}">${t}</button>`).join("");
@@ -109,27 +144,44 @@ ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} �
     };
     const draw = () => {
       const k = q.trim().toLowerCase();
-      const list = rows.filter(r => !k || [r.name, r.phone, r.parentPhone, r.email].some(x => String(x || "").toLowerCase().includes(k)));
+      const list = rows.filter(r => !role || r.role === role).filter(r => !k || [r.name, r.phone, r.parentPhone, r.email].some(x => String(x || "").toLowerCase().includes(k)));
       if (!list.length) { al.innerHTML = '<p class="muted center">مفيش حسابات هنا</p>'; return; }
-      al.innerHTML = list.map(r => `<div class="item"><b>${esc(r.name)}</b><small>${roleLabel(r.role, r.gender)}${r.role==="teacher"?" · "+esc(r.subject):""}</small><small>الرقم: ${tel(r.phone)}</small>${r.parentPhone?`<small>ولي الأمر: ${tel(r.parentPhone)}</small>`:""}<small dir="ltr">${esc(r.email)}</small><div class="acts">${tab!=="active"?`<button class="btn p sm" data-id="${r.id}" data-s="active">تفعيل</button>`:""}${tab!=="suspended"?`<button class="btn s sm" data-id="${r.id}" data-s="suspended">إيقاف</button>`:""}<button class="btn s sm" type="button" data-ed="${r.id}">تعديل</button><button class="btn s sm" type="button" data-lg="${r.id}">سجل الدخول</button></div></div>`).join("");
+      al.innerHTML = list.map(r => `<div class="item"><b>${esc(r.name)}</b><small>${roleLabel(r.role, r.gender)}${r.role==="teacher"?" · "+esc(r.subject):""}</small><small>الرقم: ${tel(r.phone)}</small>${r.parentPhone?`<small>ولي الأمر: ${tel(r.parentPhone)}</small>`:""}<small dir="ltr">${esc(r.email)}</small><div class="acts" style="flex-wrap:wrap">${({pending: [["ok","قبول"],["no","رفض"]], active: [["frz","تجميد"],["ban","حظر"]], frozen: [["ok","فك التجميد"],["ban","حظر"]], banned: [["ok","رفع الحظر"]]})[tab].map(([k,t]) => `<button class="btn ${k==="ok"?"p":"s"} sm" type="button" data-id="${r.id}" data-s="${k}">${t}</button>`).join("")}<button class="btn s sm" type="button" data-ed="${r.id}">تعديل</button><button class="btn s sm" type="button" data-lg="${r.id}">سجل الدخول</button></div></div>`).join("");
       al.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => editAcc(rows.find(x => x.id === b.dataset.ed)));
       al.querySelectorAll("[data-lg]").forEach(b => b.onclick = () => loginLog(rows.find(x => x.id === b.dataset.lg)));
       al.querySelectorAll("[data-id]").forEach(b => b.onclick = async () => {
-        if (b.dataset.s === "suspended" && !confirm("متأكد من الإيقاف؟")) return;
+        const r = rows.find(x => x.id === b.dataset.id), k = b.dataset.s;
+        let note = "";
+        if (k !== "ok") {
+          note = await ask(({no: "رفض ومسح بيانات ", frz: "تجميد ", ban: "حظر "})[k] + r.name, k !== "no");
+          if (note === null) return;
+        }
         b.disabled = true;
-        try { await updateDoc(doc(db, "users", b.dataset.id), {status: b.dataset.s}); toast("تم"); load(); }
-        catch (e) { toast(friendly(e)); b.disabled = false; }
+        try {
+          if (k === "no") {
+            if (r.phone) { try { await deleteDoc(doc(db, "phones", r.phone)); } catch (e) {} }
+            await deleteDoc(doc(db, "private", r.id));
+            await deleteDoc(doc(db, "users", r.id));
+            toast("اترفض. امسح إيميله من Authentication في Firebase");
+          } else {
+            await updateDoc(doc(db, "users", r.id), k === "ok" ? {status: "active", banned: deleteField(), note: deleteField()} : {status: "suspended", banned: k === "ban", note});
+            toast("تم");
+          }
+          load();
+        } catch (e) { toast(friendly(e)); b.disabled = false; }
       });
     };
     async function load(){
       al.innerHTML = LOAD;
       try {
-        const s = await getDocs(query(collection(db, "users"), where("status", "==", tab)));
+        const s = await getDocs(query(collection(db, "users"), where("status", "==", tab === "frozen" || tab === "banned" ? "suspended" : tab)));
         rows = await Promise.all(s.docs.map(async d => { const p = await getDoc(doc(db, "private", d.id)); return {id: d.id, ...d.data(), ...(p.exists() ? p.data() : {})}; }));
+        if (tab === "frozen" || tab === "banned") rows = rows.filter(r => !!r.banned === (tab === "banned"));
         rows.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
         draw();
       } catch (e) { al.innerHTML = ERR; }
     }
+    $("#rl", body).onchange = e => { role = e.target.value; draw(); };
     $("#q", body).oninput = e => { q = e.target.value; draw(); };
     drawTabs(); load();
   }
@@ -326,5 +378,5 @@ ${others.length ? `<div class="card" style="margin-top:14px"><h2 class="h">ام�
     $("#bk", body).onclick = bk;
   }
 
-  drawTop(); overview();
+  go(sec);
 }

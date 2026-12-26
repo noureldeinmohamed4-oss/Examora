@@ -380,3 +380,11 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .sts .frost svg{width:100%;height:100%}
 @keyframes stfr{from{opacity:0;clip-path:circle(0)}to{opacity:1;clip-path:circle(80%)}}
 @media (prefers-reduced-motion:reduce){.sts *{animation:none!important}}
+/* لوحة الأدمن */
+.kg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.kc{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:var(--shadow)}
+.kc span{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--soft);color:var(--primary)}
+.kc small{display:block;color:var(--muted);margin-top:8px}.kc b{display:block;font-size:30px;line-height:1.3}
+.gch{width:100%;display:block}.gch polyline{fill:none;stroke:var(--primary);stroke-width:2.5;stroke-linejoin:round}.gch polygon{fill:var(--primary);opacity:.15}
+.asheet{position:fixed;inset:0;z-index:60;background:#0009;display:flex;align-items:flex-end;justify-content:center;padding:12px}
+.asheet .card{width:100%;max-width:480px}.asheet textarea{width:100%;box-sizing:border-box;min-height:80px}
