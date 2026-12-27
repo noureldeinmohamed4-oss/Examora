@@ -1,12 +1,12 @@
 import {db} from "./firebase.js";
-import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, documentId, orderBy, limit, getCountFromServer} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, documentId, orderBy, limit, getCountFromServer, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {$, esc, toast, ic, SK, friendly, errBox, roleLabel} from "./ui.js";
 import {finished, endAt, fdt, tms, now} from "./time.js";
 import {downloadCsv, brandHead} from "./report.js";
 import {SUBJECTS, digits, checkAcc, saveAcc} from "./account.js";
 
 const TABS = [["pending","قيد المراجعة"],["active","مفعّلة"],["frozen","مجمّدة"],["banned","محظورة"]];
-export const ADMIN_NAV = [["home","مركز القيادة","home"],["acc","المستخدمين","users"],["tea","المدرسين والمحتوى","book"],["rep","التقارير","exam"],["dev","الأجهزة","phone"],["err","الأخطاء","net"],["mnt","صيانة","gear"]];
+export const ADMIN_NAV = [["home","مركز القيادة","home"],["acc","المستخدمين","users"],["tea","المدرسين والمحتوى","book"],["rep","التقارير","exam"],["dev","الأجهزة","phone"],["err","الأخطاء","net"],["log","سجل العمليات","doc"],["mnt","صيانة","gear"]];
 let sec = "home", go = null;
 export const adminSec = () => sec;
 export const goAdmin = k => { if (go) go(k); };
@@ -24,7 +24,7 @@ export function renderAdmin(el, start){
   if (start) sec = start;
   el.innerHTML = `<div id="ls"></div>`;
   const body = $("#ls", el);
-  go = k => { sec = k; scrollTo(0, 0); ({home, acc: accounts, tea: teachers, rep: overview, err: errorsView, mnt: maintenance, dev: devices})[k](); };
+  go = k => { sec = k; scrollTo(0, 0); ({home, acc: accounts, tea: teachers, rep: overview, err: errorsView, mnt: maintenance, dev: devices, log: auditView})[k](); };
 
   /* ---------- مركز القيادة ---------- */
   async function home(){
@@ -72,12 +72,26 @@ ${wait ? `<button id="gp" class="btn p full" type="button">${nf(wait)} طلب ت
     $("#dq", body).oninput = e => { const k = e.target.value.trim().toLowerCase(); $("#dq", body).parentElement.querySelectorAll(".item").forEach(i => { i.hidden = !i.textContent.toLowerCase().includes(k); }); };
   }
 
+  /* ---------- سجل عمليات الأدمن: إضافة بس، من غير تعديل أو مسح ---------- */
+  async function audit(action, target){
+    try { await setDoc(doc(collection(db, "audit")), {action, target: String(target || "").slice(0, 120), at: serverTimestamp()}); }
+    catch (e) { toast("العملية تمت، بس متسجّلتش في السجل. راجع الـ rules"); }
+  }
+  async function auditView(){
+    body.innerHTML = LOAD;
+    let L;
+    try { L = (await getDocs(query(collection(db, "audit"), orderBy("at", "desc"), limit(100)))).docs.map(x => x.data()); }
+    catch (e) { body.innerHTML = '<div class="card"><p class="muted">السجل لسه مقفول. ضيف سطور audit في الـ rules.</p></div>'; return; }
+    if (sec !== "log") return;
+    body.innerHTML = `<div class="card"><h2 class="h">سجل العمليات</h2><p class="muted small">آخر 100 عملية.</p>${L.map(x => `<div class="item"><b>${esc(x.action)}</b><small>${esc(x.target)}</small><small>${esc(fdt(tms(x.at)))}</small></div>`).join("") || '<p class="muted center">لسه مفيش عمليات.</p>'}</div>`;
+  }
+
   /* رسالة اختيارية قبل التجميد أو الحظر */
-  const ask = (title, withMsg) => new Promise(res => {
+  const ask = (title, withMsg, word) => new Promise(res => {
     const d = document.createElement("div"); d.className = "asheet";
-    d.innerHTML = `<div class="card"><h2 class="h">${esc(title)}</h2>${withMsg ? '<textarea class="plain" maxlength="300" placeholder="رسالة تظهر للشخص (اختياري)"></textarea>' : ""}<div class="acts"><button class="btn p sm" type="button" data-ok>تأكيد</button><button class="btn s sm" type="button">إلغاء</button></div></div>`;
+    d.innerHTML = `<div class="card"><h2 class="h">${esc(title)}</h2>${withMsg ? '<textarea class="plain" maxlength="300" placeholder="رسالة تظهر للشخص (اختياري)"></textarea>' : ""}${word ? `<input class="plain" data-w placeholder="اكتب «${word}» للتأكيد">` : ""}<div class="acts"><button class="btn p sm" type="button" data-ok>تأكيد</button><button class="btn s sm" type="button">إلغاء</button></div></div>`;
     document.body.appendChild(d);
-    d.onclick = e => { const b = e.target.closest("button"); if (!b && e.target !== d) return; const t = d.querySelector("textarea"); d.remove(); res(b && b.hasAttribute("data-ok") ? (t ? t.value.trim() : "") : null); };
+    d.onclick = e => { const b = e.target.closest("button"); if (!b && e.target !== d) return; const t = d.querySelector("textarea"), w = d.querySelector("[data-w]"); if (b && b.hasAttribute("data-ok") && w && w.value.trim() !== word) { toast("اكتب «" + word + "» علشان نكمّل"); return; } d.remove(); res(b && b.hasAttribute("data-ok") ? (t ? t.value.trim() : "") : null); };
   });
 
   /* ---------- نظرة عامة (أرقام بالعدّ بس، من غير ما نقرا المستندات) ---------- */
@@ -125,7 +139,7 @@ ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} �
     await Promise.all([...new Set(E.map(x => x.uid))].map(async u => { try { const z = await getDoc(doc(db, "users", u)); if (z.exists()) nm[u] = z.data().name; } catch (e) {} }));
     body.innerHTML = `<div class="card"><p class="muted small">آخر ${E.length} خطأ حصل عند الطلاب والمدرسين. كل مستخدم بيتسجّل له خطأ واحد في الدقيقة بحد أقصى.</p>${E.length ? '<button id="ce" class="btn s full" type="button">مسح السجل</button>' : ""}</div><div class="card" style="margin-top:14px">${E.map(x => `<div class="item"><b dir="ltr">${esc(x.m)}</b><small>${esc(nm[x.uid] || "حساب")} · ${esc(x.page || "")} · ${esc(fdt(tms(x.at)))}</small><small dir="ltr">${esc(x.src || "")}</small><small class="muted" dir="ltr">${esc(String(x.ua || "").slice(0, 90))}</small></div>`).join("") || '<p class="muted center">مفيش أخطاء مسجّلة.</p>'}</div>`;
     const ce = $("#ce", body);
-    if (ce) ce.onclick = async () => { if (!confirm("نمسح كل الأخطاء المعروضة؟")) return; try { for (const x of E) await deleteDoc(doc(db, "errors", x.id)); } catch (e) { toast(friendly(e)); } errorsView(); };
+    if (ce) ce.onclick = async () => { if (await ask("مسح الأخطاء المعروضة", false, "مسح") === null) return; try { for (const x of E) await deleteDoc(doc(db, "errors", x.id)); await audit("مسح سجل الأخطاء", E.length + " خطأ"); } catch (e) { toast(friendly(e)); } errorsView(); };
   }
 
   async function teacherReport(){
@@ -173,7 +187,7 @@ ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} �
         const r = rows.find(x => x.id === b.dataset.id), k = b.dataset.s;
         let note = "";
         if (k !== "ok") {
-          note = await ask(({no: "رفض ومسح بيانات ", frz: "تجميد ", ban: "حظر "})[k] + r.name, k !== "no");
+          note = await ask(({no: "رفض ومسح بيانات ", frz: "تجميد ", ban: "حظر "})[k] + r.name, k !== "no", ({no: "رفض", ban: "حظر"})[k]);
           if (note === null) return;
         }
         b.disabled = true;
@@ -187,6 +201,7 @@ ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} �
             await updateDoc(doc(db, "users", r.id), k === "ok" ? {status: "active", banned: deleteField(), note: deleteField()} : {status: "suspended", banned: k === "ban", note});
             toast("تم");
           }
+          await audit(({ok: "تفعيل حساب", no: "رفض طلب", frz: "تجميد حساب", ban: "حظر حساب"})[k], r.name);
           load();
         } catch (e) { toast(friendly(e)); b.disabled = false; }
       });
@@ -239,7 +254,7 @@ ${st ? `<label class="lb">رقم ولي الأمر</label><input id="ev" class="
       if (bad) { m.textContent = bad; return; }
       if (!confirm("تحديث بيانات " + r.name + "؟")) return;
       const b = $("#sv", body); b.disabled = true; m.textContent = "";
-      try { await saveAcc(r, v); toast("تم الحفظ"); accounts(); }
+      try { await saveAcc(r, v); await audit("تعديل بيانات حساب", r.name); toast("تم الحفظ"); accounts(); }
       catch (e) { m.textContent = e && e.ui ? e.message : "حصل خطأ: " + ((e && e.code) || "unknown") + ". اتأكد إن القواعد الجديدة منشورة."; b.disabled = false; }
     };
   }
