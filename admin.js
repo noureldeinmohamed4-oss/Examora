@@ -64,8 +64,12 @@ ${wait ? `<button id="gp" class="btn p full" type="button">${nf(wait)} طلب ت
     const os = a => /iPhone/.test(a) ? "آيفون" : /iPad/.test(a) ? "آيباد" : /Android/.test(a) ? "أندرويد" : /Windows/.test(a) ? "كمبيوتر ويندوز" : /Mac OS/.test(a) ? "ماك" : /Linux/.test(a) ? "لينكس" : "جهاز غير معروف";
     const br = a => /SamsungBrowser/.test(a) ? "متصفح سامسونج" : /EdgA?\//.test(a) ? "Edge" : /OPR\//.test(a) ? "Opera" : /Firefox|FxiOS/.test(a) ? "Firefox" : /Chrome|CriOS/.test(a) ? "Chrome" : /Safari/.test(a) ? "Safari" : "";
     const dev = a => os(a || "") + (br(a || "") ? " · " + br(a || "") : "");
-    body.innerHTML = `<div class="card"><h2 class="h">الأجهزة</h2><p class="muted small">من آخر 300 مرة فتحوا فيها المنصة. موديل الموبايل المتصفح غالباً مبيبعتهوش.</p><input id="dq" placeholder="بحث بالاسم أو الـ IP">${R.map(({u, L}) => `<div class="item"><b>${esc(u.name || "حساب محذوف")}</b><small>${u.role ? roleLabel(u.role, u.gender) : ""}</small>${[...new Set(L.map(x => dev(x.ua)))].map(n => { const x = L.find(z => dev(z.ua) === n); return `<small>📱 ${esc(n)} · ${esc(fdt(tms(x.at)))}</small><small dir="ltr">${esc(x.ip || "IP غير مسجّل")}</small>`; }).join("")}</div>`).join("") || '<p class="muted center">لسه مفيش سجل.</p>'}</div>`;
-    $("#dq", body).oninput = e => { const k = e.target.value.trim().toLowerCase(); body.querySelectorAll(".item").forEach(i => { i.hidden = !i.textContent.toLowerCase().includes(k); }); };
+    const I = new Map();
+    R.forEach(({u, L}) => L.forEach(x => { if (!x.ip) return; if (!I.has(x.ip)) I.set(x.ip, new Set()); I.get(x.ip).add(u); }));
+    const same = [...I].filter(([, us]) => us.size > 1);
+    const sameCard = `<div class="card" style="margin-bottom:14px"><h2 class="h">نفس الـ IP (${same.length})</h2><p class="muted small">للمعرفة بس، مش دليل غش.</p>${same.map(([ip, us]) => `<div class="item"><small dir="ltr">${esc(ip)}</small><b>${[...us].map(u => esc(u.name || "حساب محذوف")).join(" ، ")}</b></div>`).join("") || '<p class="muted">مفيش حسابين بنفس الـ IP في السجل.</p>'}</div>`;
+    body.innerHTML = sameCard + `<div class="card"><h2 class="h">الأجهزة</h2><p class="muted small">من آخر 300 مرة فتحوا فيها المنصة. موديل الموبايل المتصفح غالباً مبيبعتهوش.</p><input id="dq" placeholder="بحث بالاسم أو الـ IP">${R.map(({u, L}) => `<div class="item"><b>${esc(u.name || "حساب محذوف")}</b><small>${u.role ? roleLabel(u.role, u.gender) : ""}</small>${[...new Set(L.map(x => dev(x.ua)))].map(n => { const x = L.find(z => dev(z.ua) === n); return `<small>📱 ${esc(n)} · ${esc(fdt(tms(x.at)))}</small><small dir="ltr">${esc(x.ip || "IP غير مسجّل")}</small>`; }).join("")}</div>`).join("") || '<p class="muted center">لسه مفيش سجل.</p>'}</div>`;
+    $("#dq", body).oninput = e => { const k = e.target.value.trim().toLowerCase(); $("#dq", body).parentElement.querySelectorAll(".item").forEach(i => { i.hidden = !i.textContent.toLowerCase().includes(k); }); };
   }
 
   /* رسالة اختيارية قبل التجميد أو الحظر */
