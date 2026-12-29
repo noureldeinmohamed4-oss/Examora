@@ -105,7 +105,7 @@ async function route(u){
   if (u && !clk) { clk = true; syncClock().then(ip => logOpen(u, ip)); }
   if (!u) { me = null; page = "home"; updMn(); closeMenu(); sessUid = null; if (unsub) { unsub(); unsub = null; } if (!$("#f", app)) { const m = await loadMod("auth"); if (m && !auth.currentUser && !$("#f", app)) m.renderAuth(app, () => route(auth.currentUser)); } return; }
   if (u.email === ADMIN_EMAIL) { me = {uid: u.uid, role: "admin", d: {name: "الأدمن"}, status: "active"}; updMn(); try { localStorage.setItem("lastRole", "admin"); } catch (e) {} if (page === "home" && !$("#ls", app)) { const m = await loadMod("admin"); if (m && page === "home" && !$("#ls", app)) m.renderAdmin(app); } return; }
-  if (sessUid !== u.uid) { sessUid = u.uid; if (unsub) unsub(); const SID = crypto.randomUUID(); setDoc(doc(db, "sessions", u.uid), {sid: SID, at: serverTimestamp()}).then(() => { unsub = onSnapshot(doc(db, "sessions", u.uid), s => { if (s.exists() && s.data().sid !== SID) { alert("الحساب اتفتح من جهاز تاني"); signOut(auth); } }); }).catch(() => {}); }
+  if (sessUid !== u.uid) { sessUid = u.uid; if (unsub) unsub(); let SID; try { SID = localStorage.getItem("sid_" + u.uid); if (!SID) { SID = crypto.randomUUID(); localStorage.setItem("sid_" + u.uid, SID); } } catch (e) { SID = SID || crypto.randomUUID(); } setDoc(doc(db, "sessions", u.uid), {sid: SID, at: serverTimestamp()}).then(() => { unsub = onSnapshot(doc(db, "sessions", u.uid), s => { if (s.exists() && s.data().sid !== SID) { alert("الحساب اتفتح من جهاز تاني"); signOut(auth); } }); }).catch(() => {}); }
   let s;
   try { s = await getDoc(doc(db, "users", u.uid)); }
   catch (e) { showErr(app, e, () => route(auth.currentUser)); return; }

@@ -65,7 +65,7 @@ export const errKind = e => {
 };
 /* رسالة لطيفة وواضحة بدل "حصل خطأ". الرسايل الجاهزة (e.ui / e.up) بتتحافظ عليها */
 export const friendly = e => e && (e.ui || e.up) && e.message ? e.message : EK[errKind(e)][1];
-export const errBox = (kind, title, text, label, code) => `<div class="eb" role="alert"><svg class="ei" viewBox="0 0 128 96" width="128" height="96" aria-hidden="true"><circle cx="64" cy="48" r="44" fill="var(--soft)"/>${ILL[kind] || ILL.gen}</svg><h3>${title}</h3><p>${text}</p>${label ? `<button class="btn p sm" type="button" data-reload>${label}</button>` : ""}${code ? `<small class="ec" dir="ltr">${esc(code)}</small>` : ""}</div>`;
+export const errBox = (kind, title, text, label, code) => `<div class="eb" role="alert"><svg class="ei" viewBox="0 0 128 96" width="128" height="96" aria-hidden="true"><circle cx="64" cy="48" r="44" fill="var(--soft)"/>${ILL[kind] || ILL.gen}</svg><h3>${title}</h3><p>${text}</p>${label ? `<button class="btn p sm" type="button" data-reload>${label}</button>` : ""}</div>`;
 export function showErr(el, e, retry, text){
   const k = errKind(e), code = String((e && e.code) || "");
   el.innerHTML = errBox(k, EK[k][0], text || friendly(e), retry ? "حاول تاني" : "", code);
