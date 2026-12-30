@@ -27,6 +27,9 @@ export async function examResults(el, uid, exam, back, openId){
     links = (await getDocs(query(collection(db, "links"), where("teacherUid", "==", uid)))).docs.map(x => x.data());
     links.forEach(x => { names[x.studentUid] = x.studentName; });
     atts = (await getDocs(query(collection(db, "attempts"), where("teacherUid", "==", uid), where("examId", "==", exam.id)))).docs.map(x => ({id: x.id, ...x.data()}));
+    /* سجل الخروج والتركيز الطالب هو اللي بيكتبه، فمانقبلش منه غير أرقام عشان مايتحقنش كود في صفحة المدرس */
+    const num = v => Number.isFinite(v) ? v : 0, clean = l => Array.isArray(l) ? l.map(x => ({t: num(x && x.t), d: num(x && x.d), p: !!(x && x.p)})) : [];
+    atts.forEach(a => { a.exits = clean(a.exits); a.blurs = clean(a.blurs); });
   } catch (e) { showErr(el, e, () => examResults(el, uid, exam, back, openId)); return; }
   /* بيانات ترويسة الطباعة: المدرس والمجموعة والمحاضرة، ومين المفروض يمتحن (طلاب المجموعة دي بس مش كل طلاب المدرس) */
   try {
@@ -133,20 +136,22 @@ export async function examResults(el, uid, exam, back, openId){
 <p>دخل: <b>${atts.length}</b> · سلّم: <b>${f.length}</b> · لسه ما خلصش: <b>${atts.length - f.length}</b></p>
 ${wr && f.length ? `<p class="muted">أكتر سؤال اتغلط فيه: سؤال ${wr.i + 1} (${wr.n} طالب)</p>` : ""}
 ${pend ? `<p class="err">فيه ${pend} ورقة مقالي لسه ما اتصححتش.</p>` : ""}${rv ? `<p class="muted">طلبات المراجعة: ${rv}</p>` : ""}
+${qs.some(q => q.type === "essay") && f.length ? '<button id="bq" class="btn p full" type="button">تصحيح المقالي سؤال سؤال</button>' : ""}
 <button id="rl" class="btn p full" type="button" ${pend || !f.length ? "disabled" : ""}>${rel ? "تحديث النتيجة عند الطلاب" : "إظهار النتيجة للطلاب"}</button>
-<button id="rq" class="btn s full" type="button">${ro ? "إيقاف طلبات المراجعة" : "تفعيل طلبات المراجعة"}</button>
+<button id="rq" class="btn s full" type="button"${qs.some(q => q.type === "essay") ? "" : " hidden"}>${ro ? "إيقاف طلبات المراجعة" : "تفعيل طلبات المراجعة"}</button>
 <button id="sk" class="btn s full" type="button">${exam.showKey ? "إخفاء الإجابات الصحيحة عن الطلاب" : "إظهار الإجابات الصحيحة للطلاب"}</button><p class="muted small">الإجابات الصحيحة بعد إظهار النتيجة: ${exam.showKey ? "ظاهرة" : "مخفية"} للطلاب.</p>
 <div class="acts"><button id="xl" class="btn s" type="button" style="flex:1">تصدير Excel</button><button id="pr" class="btn s" type="button" style="flex:1">طباعة / PDF</button></div></div>
 <div class="card" style="margin-top:14px;overflow-x:auto"><table class="tbl"><tr><th>#</th><th>الاسم</th><th>الدرجة</th><th>دخل</th><th>خلّص</th><th>المدة</th><th>خروج</th><th>تركيز</th><th></th></tr>${f.map((a, i) => `<tr><td>${i + 1}</td><td>${esc(names[a.studentUid] || "طالب")}</td><td>${fr(score(a), total)}</td><td>${esc(fdt(ms(a.startedAt)))}</td><td>${esc(outT(a))}</td><td dir="ltr">${mm(secs(a))}</td><td><span class="dot ${lvl(a)}"></span> ${xs(a).length} · ${xt(a)}ث</td><td>${bl(a).length} · ${bt(a)}ث</td><td><button class="btn s sm" type="button" data-p="${a.id}">${pending(a) ? "صحّح" : "فتح"}</button></td></tr>`).join("") || '<tr><td colspan="9" class="muted center">لسه ما حدش سلّم.</td></tr>'}</table></div>
 <div class="card" style="margin-top:14px"><h2 class="h">التحليل (روابط PDF أو فيديو)</h2>${(exam.materials || []).map((m, i) => `<div class="item lrow"><div class="lt"><b>${esc(m.title)}</b></div><button class="ab" type="button" data-md="${i}" aria-label="مسح">${ic("trash", 18)}</button></div>`).join("")}<button id="ma" class="btn s full" type="button">+ إضافة رابط</button><p class="muted small">بيظهر للطالب بعد إظهار النتيجة.</p></div>`;
     $("#bk", el).onclick = back;
+    const bq = $("#bq", el); if (bq) bq.onclick = () => byQuestion();
     $("#rl", el).onclick = () => run(async () => { await release(); toast("النتيجة ظهرت للطلاب"); home(); });
     $("#sk", el).onclick = () => run(async () => { await upExam({showKey: !exam.showKey}); if (rel) await release(); toast(exam.showKey ? "الإجابات الصحيحة هتظهر للطلاب" : "الإجابات الصحيحة مخفية"); home(); });
     $("#xl", el).onclick = () => run(async () => { exportCsv(); });
     $("#pr", el).onclick = report;
     $("#rq", el).onclick = () => run(async () => {
       if (ro) await upExam({reviewUntil: 0});
-      else { const h = +prompt("طلبات المراجعة تفضل متاحة لمدة كام ساعة؟", "24"); if (!(h > 0)) return; await upExam({reviewUntil: Date.now() + h * 3600000}); }
+      else { const h = +prompt("طلبات المراجعة تفضل متاحة لمدة كام ساعة؟", "24"); if (!(h > 0)) return; await upExam({reviewUntil: Date.now() + h * 3600000, essayIds: qs.filter(q => q.type === "essay").map(q => q.id)}); }
       home();
     });
     $("#ma", el).onclick = () => run(async () => {
@@ -156,6 +161,31 @@ ${pend ? `<p class="err">فيه ${pend} ورقة مقالي لسه ما اتصح
     });
     el.querySelectorAll("[data-md]").forEach(b => b.onclick = () => run(async () => { const m = [...(exam.materials || [])]; m.splice(+b.dataset.md, 1); await saveMat(m); home(); }));
     el.querySelectorAll("[data-p]").forEach(b => b.onclick = () => paper(atts.find(a => a.id === b.dataset.p)));
+  }
+
+  /* تصحيح سؤال مقالي واحد لكل الطلاب ورا بعض */
+  function byQuestion(qid){
+    const es = qs.filter(q => q.type === "essay"), q = es.find(x => x.id === qid) || es[0];
+    const list = data().f, left = x => list.filter(a => (a.grades || {})[x.id] == null).length;
+    el.innerHTML = `<div class="card"><button id="bk" class="lnk" type="button">${ic("back", 18)} رجوع</button><h2 class="h" style="margin-top:10px">تصحيح سؤال سؤال</h2><div class="acts" style="flex-wrap:wrap">${es.map(x => `<button class="btn ${x.id === q.id ? "p" : "s"} sm" type="button" data-qq="${x.id}">سؤال ${qs.indexOf(x) + 1}${left(x) ? " (" + left(x) + ")" : " ✓"}</button>`).join("")}</div><p class="qt">${esc(q.text)}</p>${urlImgs(q.imgs, 160)}<p class="muted small">الدرجة من ${q.points}</p></div>${list.map(a => { const v = (a.answers || {})[q.id]; return `<div class="card" style="margin-top:14px"><b>${esc(names[a.studentUid] || "طالب")}</b><p style="white-space:pre-wrap">${v == null || v === "" ? "—" : esc(v)}</p>${urlImgs((a.answers || {})[q.id + "_i"])}${(a.reviews || {})[q.id] ? `<p class="err">طلب مراجعة: ${esc(a.reviews[q.id].text)}</p>` : ""}<label class="lb">الدرجة</label><input class="plain" type="number" min="0" max="${q.points}" step="0.5" data-a="${a.id}" value="${(a.grades || {})[q.id] ?? ""}"></div>`; }).join("")}<div class="card" style="margin-top:14px"><button id="sv" class="btn p full" type="button">حفظ درجات السؤال</button><p id="msg" class="err"></p></div>`;
+    $("#bk", el).onclick = home;
+    el.querySelectorAll("[data-qq]").forEach(b => b.onclick = () => byQuestion(b.dataset.qq));
+    $("#sv", el).onclick = () => run(async () => {
+      const ch = [];
+      for (const i of el.querySelectorAll("[data-a]")) {
+        if (i.value === "") continue;
+        const v = +i.value, a = list.find(x => x.id === i.dataset.a);
+        if (!(v >= 0 && v <= q.points)) return $("#msg", el).textContent = "الدرجة لازم تكون من 0 لـ " + q.points;
+        if ((a.grades || {})[q.id] !== v) ch.push([a, v]);
+      }
+      for (let i = 0; i < ch.length; i += 400) {
+        const b = writeBatch(db);
+        ch.slice(i, i + 400).forEach(([a, v]) => b.update(doc(db, "attempts", a.id), {["grades." + q.id]: v}));
+        await b.commit();
+      }
+      ch.forEach(([a, v]) => { a.grades = {...(a.grades || {}), [q.id]: v}; });
+      toast("تم الحفظ (اضغط تحديث النتيجة لو كانت ظاهرة)"); byQuestion(q.id);
+    });
   }
 
   /* ورقة طالب جاهزة للطباعة: ترويسة الامتحان + بيانات الطالب + كل سؤال بإجابته والإجابة الصح والدرجة */
