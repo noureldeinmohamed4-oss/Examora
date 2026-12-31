@@ -1,5 +1,5 @@
 import {db} from "./firebase.js";
-import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, documentId, orderBy, limit, getCountFromServer, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, documentId, orderBy, limit, getCountFromServer, serverTimestamp, writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {$, esc, toast, ic, SK, friendly, errBox, roleLabel} from "./ui.js";
 import {finished, endAt, fdt, tms, now} from "./time.js";
 import {downloadCsv, brandHead} from "./report.js";
@@ -180,19 +180,33 @@ ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} �
       const k = q.trim().toLowerCase();
       const list = rows.filter(r => !role || r.role === role).filter(r => !k || [r.name, r.phone, r.parentPhone, r.email].some(x => String(x || "").toLowerCase().includes(k)));
       if (!list.length) { al.innerHTML = '<p class="muted center">مفيش حسابات هنا</p>'; return; }
-      al.innerHTML = list.map(r => `<div class="item"><b>${esc(r.name)}</b><small>${roleLabel(r.role, r.gender)}${r.role==="teacher"?" · "+esc(r.subject):""}</small><small>الرقم: ${tel(r.phone)}</small>${r.parentPhone?`<small>ولي الأمر: ${tel(r.parentPhone)}</small>`:""}<small dir="ltr">${esc(r.email)}</small><div class="acts" style="flex-wrap:wrap">${({pending: [["ok","قبول"],["no","رفض"]], active: [["frz","تجميد"],["ban","حظر"]], frozen: [["ok","فك التجميد"],["ban","حظر"]], banned: [["ok","رفع الحظر"]]})[tab].map(([k,t]) => `<button class="btn ${k==="ok"?"p":"s"} sm" type="button" data-id="${r.id}" data-s="${k}">${t}</button>`).join("")}<button class="btn s sm" type="button" data-ed="${r.id}">تعديل</button><button class="btn s sm" type="button" data-lg="${r.id}">سجل الدخول</button></div></div>`).join("");
+      al.innerHTML = list.map(r => `<div class="item"><b>${esc(r.name)}</b><small>${roleLabel(r.role, r.gender)}${r.role==="teacher"?" · "+esc(r.subject):""}</small><small>الرقم: ${tel(r.phone)}</small>${r.parentPhone?`<small>ولي الأمر: ${tel(r.parentPhone)}</small>`:""}<small dir="ltr">${esc(r.email)}</small><div class="acts" style="flex-wrap:wrap">${({pending: [["ok","قبول"],["no","رفض"]], active: [["frz","تجميد"],["ban","حظر"]], frozen: [["ok","فك التجميد"],["ban","حظر"]], banned: [["ok","رفع الحظر"]]})[tab].map(([k,t]) => `<button class="btn ${k==="ok"?"p":"s"} sm" type="button" data-id="${r.id}" data-s="${k}">${t}</button>`).join("")}${r.role === "student" && tab !== "pending" ? `<button class="btn s sm" type="button" data-id="${r.id}" data-s="del">حذف نهائي</button>` : ""}<button class="btn s sm" type="button" data-ed="${r.id}">تعديل</button><button class="btn s sm" type="button" data-lg="${r.id}">سجل الدخول</button></div></div>`).join("");
       al.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => editAcc(rows.find(x => x.id === b.dataset.ed)));
       al.querySelectorAll("[data-lg]").forEach(b => b.onclick = () => loginLog(rows.find(x => x.id === b.dataset.lg)));
       al.querySelectorAll("[data-id]").forEach(b => b.onclick = async () => {
         const r = rows.find(x => x.id === b.dataset.id), k = b.dataset.s;
         let note = "";
-        if (k !== "ok") {
+        if (k === "del") {
+          if (await ask("حذف نهائي لـ " + r.name + " (" + (r.email || "") + "). مفيش رجوع", false, "حذف") === null) return;
+        } else if (k !== "ok") {
           note = await ask(({no: "رفض ومسح بيانات ", frz: "تجميد ", ban: "حظر "})[k] + r.name, k !== "no", ({no: "رفض", ban: "حظر"})[k]);
           if (note === null) return;
         }
         b.disabled = true;
         try {
-          if (k === "no") {
+          if (k === "del") {
+            /* بنوقفه الأول علشان مايكتبش حاجة أثناء المسح، ووثيقة المستخدم آخر حاجة علشان لو حصل خطأ تعيد المحاولة */
+            await updateDoc(doc(db, "users", r.id), {status: "suspended"});
+            for (const [c, f] of [["links","studentUid"],["attempts","studentUid"],["ips","studentUid"],["progress","studentUid"],["subs","studentUid"],["shares","studentUid"],["logins","uid"],["errors","uid"]]) {
+              const d = (await getDocs(query(collection(db, c), where(f, "==", r.id)))).docs;
+              for (let i = 0; i < d.length; i += 400) { const w = writeBatch(db); d.slice(i, i + 400).forEach(x => w.delete(x.ref)); await w.commit(); }
+            }
+            await deleteDoc(doc(db, "sessions", r.id));
+            if (r.phone) await deleteDoc(doc(db, "phones", r.phone));
+            await deleteDoc(doc(db, "private", r.id));
+            await deleteDoc(doc(db, "users", r.id));
+            toast("اتمسح. امسح إيميله من Authentication وملفاته من Cloudinary");
+          } else if (k === "no") {
             if (r.phone) { try { await deleteDoc(doc(db, "phones", r.phone)); } catch (e) {} }
             await deleteDoc(doc(db, "private", r.id));
             await deleteDoc(doc(db, "users", r.id));
@@ -201,7 +215,7 @@ ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} �
             await updateDoc(doc(db, "users", r.id), k === "ok" ? {status: "active", banned: deleteField(), note: deleteField()} : {status: "suspended", banned: k === "ban", note});
             toast("تم");
           }
-          await audit(({ok: "تفعيل حساب", no: "رفض طلب", frz: "تجميد حساب", ban: "حظر حساب"})[k], r.name);
+          await audit(({ok: "تفعيل حساب", no: "رفض طلب", frz: "تجميد حساب", ban: "حظر حساب", del: "حذف نهائي"})[k], r.name);
           load();
         } catch (e) { toast(friendly(e)); b.disabled = false; }
       });
@@ -338,7 +352,7 @@ ${pairs.length ? `<div class="card" style="margin-top:14px"><h2 class="h">نفس
       const [us, pr, ss] = await Promise.all([one("users", uid), one("private", uid), one("sessions", uid)]);
       const ip = ips[uid] || {}, log = ip.log || [], ms = mates(a);
       const others = ((data && data.atts) || []).filter(x => x.studentUid === uid && x.examId !== ex.id).map(x => { const e2 = ((data && data.exams) || []).find(z => z.id === x.examId); return {x, e2}; });
-      const xl = (arr, w) => (arr || []).length ? `<p class="small"><b>${w} (${arr.length}):</b> ${arr.map(z => `${esc(fdt(z.t))} (${z.d}ث${z.p ? " · رفع صورة" : ""})`).join("، ")}</p>` : `<p class="muted small">${w}: لا يوجد</p>`;
+      const xl = (arr, w) => Array.isArray(arr) && arr.length ? `<p class="small"><b>${w} (${arr.length}):</b> ${arr.map(z => `${esc(fdt(Number(z && z.t) || 0))} (${Number(z && z.d) || 0}ث${z && z.p ? " · رفع صورة" : ""})`).join("، ")}</p>` : `<p class="muted small">${w}: لا يوجد</p>`;
       body.innerHTML = `<div class="card">${back("bk2", "رجوع للدرجات")}<h2 class="h" style="margin-top:10px">${esc(us.name || nm(uid))}</h2>
 <p class="small muted">${us.createdAt ? "سجّل: " + esc(fdt(tms(us.createdAt))) + " · " : ""}${ss.at ? "آخر ظهور: " + esc(fdt(tms(ss.at))) : ""}</p>
 <p class="small">${pr.phone ? "رقمه: " + tel(pr.phone) : ""} ${pr.parentPhone ? " · ولي الأمر: " + tel(pr.parentPhone) : ""}</p>${pr.email ? `<p class="small" dir="ltr">${esc(pr.email)}</p>` : ""}</div>
