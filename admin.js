@@ -6,7 +6,7 @@ import {downloadCsv, brandHead} from "./report.js";
 import {SUBJECTS, digits, checkAcc, saveAcc} from "./account.js";
 
 const TABS = [["pending","قيد المراجعة"],["active","مفعّلة"],["frozen","مجمّدة"],["banned","محظورة"]];
-export const ADMIN_NAV = [["home","مركز القيادة","home"],["acc","المستخدمين","users"],["tea","المدرسين والمحتوى","book"],["rep","التقارير","exam"],["dev","الأجهزة","phone"],["err","الأخطاء","net"],["log","سجل العمليات","doc"],["mnt","صيانة","gear"]];
+export const ADMIN_NAV = [["home","مركز القيادة","home"],["acc","المستخدمين","users"],["tea","المدرسين والمحتوى","book"],["rep","التقارير","exam"],["dev","الأجهزة","phone"],["err","الأخطاء","net"],["log","سجل العمليات","doc"],["mnt","وضع الصيانة","gear"]];
 let sec = "home", go = null;
 export const adminSec = () => sec;
 export const goAdmin = k => { if (go) go(k); };
@@ -31,8 +31,8 @@ export function renderAdmin(el, start){
     body.innerHTML = LOAD;
     const t = now(), from = new Date(t - 30 * 864e5);
     const U = r => cntq("users", where("role", "==", r), where("status", "==", "active"));
-    const [st, te, wait, opens, ungraded] = await Promise.all([U("student"), U("teacher"),
-      cntq("users", where("status", "==", "pending")), cntq("logins", where("at", ">=", new Date(t - 864e5))), cntq("subs", where("graded", "==", false))]);
+    const [st, te, wait, opens] = await Promise.all([U("student"), U("teacher"),
+      cntq("users", where("status", "==", "pending")), cntq("logins", where("at", ">=", new Date(t - 864e5)))]);
     let nu = null;
     try { nu = (await get("users", where("createdAt", ">=", from))).sort((a, b) => tms(b.createdAt) - tms(a.createdAt)); } catch (e) {}
     if (sec !== "home") return;
@@ -44,12 +44,114 @@ export function renderAdmin(el, start){
     body.innerHTML = `<h2 class="h">${new Date(t).getHours() < 12 ? "صباح الخير" : "مساء الخير"}، مدير Examora 👋</h2><p class="muted">ملخص المنصة دلوقتي.</p>
 <div class="acts" style="margin-bottom:14px"><button id="ex" class="btn s sm" type="button">تصدير الحسابات</button><button id="rf" class="btn p sm" type="button">تحديث البيانات</button></div>
 ${wait ? `<button id="gp" class="btn p full" type="button">${nf(wait)} طلب تسجيل مستني موافقتك</button>` : ""}
-<div class="kg">${card(st, "الطلاب", "users", added("student"))}${card(te, "المدرسين", "cap", added("teacher"))}${card(opens, "فتحات المنصة", "login", "آخر 24 ساعة")}${card(ungraded, "واجبات بانتظار التصحيح", "doc", "عند كل المدرسين")}</div>
+<div class="kg">${card(st, "الطلاب", "users", added("student"))}${card(te, "المدرسين", "cap", added("teacher"))}${card(opens, "فتحات المنصة", "login", "آخر 24 ساعة")}</div>
 <div class="card"><p class="sgt">نمو التسجيلات (30 يوم)</p>${nu ? `<svg class="gch" viewBox="0 0 300 90" role="img" aria-label="التسجيلات اليومية خلال 30 يوم"><polygon points="0,90 ${pts} 300,90"/><polyline points="${pts}"/></svg><p class="muted small">${nf(nu.length)} حساب جديد · أعلى يوم: ${nf(Math.max(...days))}</p>` : '<p class="muted">تعذّر تحميل الرسمة.</p>'}</div>
-<div class="card" style="margin-top:14px"><p class="sgt">آخر التسجيلات</p>${(nu || []).slice(0, 5).map(u => `<div class="item"><b>${esc(u.name)}</b><small>${roleLabel(u.role, u.gender)} · ${esc(fdt(tms(u.createdAt)))}</small></div>`).join("") || '<p class="muted">مفيش تسجيلات جديدة.</p>'}</div>`;
+<div class="card" style="margin-top:14px"><p class="sgt">آخر النشاط</p><div id="fd">${SK}</div></div>`;
+    feed(nu || []);
     $("#ex", body).onclick = exportAccounts;
     $("#rf", body).onclick = home;
     const gp = $("#gp", body); if (gp) gp.onclick = () => { accTab = "pending"; go("acc"); };
+  }
+
+  /* ---------- آخر النشاط (من تواريخ البيانات نفسها) ---------- */
+  async function feed(users){
+    const last = async (c, f) => { try { return await get(c, orderBy(f, "desc"), limit(10)); } catch (e) { return []; } };
+    const [st, sb, sm, ex, lc] = await Promise.all([last("attempts", "startedAt"), last("attempts", "submittedAt"), last("subs", "createdAt"), last("exams", "createdAt"), last("lectures", "createdAt")]);
+    const cache = {}, one = (c, id) => cache[c + id] || (cache[c + id] = getDoc(doc(db, c, id)).then(z => z.exists() ? z.data() : {}).catch(() => ({})));
+    const all = [
+      ...users.slice(0, 10).map(u => [tms(u.createdAt), null, "سجّل حساب " + roleLabel(u.role, u.gender), u.name]),
+      ...st.map(a => [tms(a.startedAt), a.studentUid, "دخل امتحان", "", a.examId]),
+      ...sb.map(a => [tms(a.submittedAt), a.studentUid, "سلّم امتحان", "", a.examId]),
+      ...sm.map(x => [tms(x.createdAt), x.studentUid, "سلّم واجب", ""]),
+      ...ex.map(x => [tms(x.createdAt), x.teacherUid, "عمل امتحان: " + (x.title || ""), ""]),
+      ...lc.map(x => [tms(x.createdAt), x.teacherUid, "عمل محاضرة: " + (x.title || ""), ""])
+    ].filter(x => x[0]).sort((a, b) => b[0] - a[0]).slice(0, 20);
+    const rows = await Promise.all(all.map(async ([t, uid, what, name, eid]) => {
+      const n = name || (await one("users", uid)).name || "حساب محذوف", title = eid ? (await one("exams", eid)).title || "" : "";
+      return `<div class="item"><b>${esc(n)}</b><small>${esc(what)}${title ? ": " + esc(title) : ""}</small><small class="muted">${esc(fdt(t))}</small></div>`;
+    }));
+    const box = $("#fd", body);
+    if (box) box.innerHTML = rows.join("") || '<p class="muted">مفيش نشاط لسه.</p>';
+  }
+
+  /* ---------- وضع الصيانة ---------- */
+  async function mntCard(){
+    let s = {};
+    try { const z = await getDoc(doc(db, "settings", "site")); if (z.exists()) s = z.data(); } catch (e) { toast("تعذّر قراءة وضع الصيانة. انشر القواعد الجديدة"); return; }
+    if (sec !== "mnt" || $("#mnb", body)) return;
+    body.insertAdjacentHTML("afterbegin", `<div class="card" style="margin-bottom:14px"><h2 class="h">وضع الصيانة: ${s.on ? "شغّال 🔧" : "مقفول"}</h2><label class="lb">الملاحظة اللي هتظهر للطلاب والمدرسين</label><textarea id="mnn" class="plain" rows="3" maxlength="300">${esc(s.note || "")}</textarea><button id="mnb" class="btn p full" type="button">${s.on ? "إيقاف الصيانة" : "تشغيل الصيانة"}</button>${s.on ? '<button id="mns" class="btn s full" type="button">حفظ الملاحظة</button>' : ""}</div>`);
+    const save = async on => {
+      try { await setDoc(doc(db, "settings", "site"), {on, note: $("#mnn", body).value.trim().slice(0, 300), at: serverTimestamp()}); }
+      catch (e) { toast("ماتحفظش. انشر القواعد الجديدة"); return; }
+      await audit(on ? "تشغيل/تحديث الصيانة" : "إيقاف الصيانة", "المنصة"); maintenance();
+    };
+    $("#mnb", body).onclick = async () => { if (!s.on && await ask("تشغيل الصيانة؟ الطلاب والمدرسين مش هيقدروا يدخلوا", false, "صيانة") === null) return; save(!s.on); };
+    const ms = $("#mns", body); if (ms) ms.onclick = () => save(true);
+  }
+
+  /* ---------- صفحة الطالب وأدوات حل المشاكل ---------- */
+  async function studentPage(r){
+    body.innerHTML = LOAD;
+    try {
+      const w = where("studentUid", "==", r.id);
+      const [links, atts, subs, ss] = await Promise.all([get("links", w), get("attempts", w), get("subs", w), getDoc(doc(db, "sessions", r.id))]);
+      const groups = {};
+      await Promise.all(links.map(async l => { groups[l.teacherUid] = await get("groups", where("teacherUid", "==", l.teacherUid)); }));
+      const items = await Promise.all(atts.map(async a => {
+        const [e, k, p] = await Promise.all([getDoc(doc(db, "exams", a.examId)), getDoc(doc(db, "exams", a.examId, "key", "main")), getDoc(doc(db, "exams", a.examId, "paper", "main"))]);
+        const ex = e.exists() ? {id: a.examId, ...e.data()} : null, key = k.exists() ? k.data().answers || {} : {};
+        const qs = (ex && ex.questions) || (p.exists() ? p.data().questions : []) || [];
+        const gr = q => (a.grades || {})[q.id] ?? (q.type === "essay" ? null : ((a.answers || {})[q.id] === key[q.id] ? q.points : 0));
+        return {a, ex, qs, gr, total: qs.reduce((s, q) => s + q.points, 0), score: () => qs.reduce((s, q) => s + (gr(q) || 0), 0)};
+      }));
+      const hw = await Promise.all(subs.map(async s => { const h = await getDoc(doc(db, "homeworks", s.partId)); return {s, title: h.exists() ? h.data().title : "واجب"}; }));
+      body.innerHTML = `<div class="card">${back("bk")}<h2 class="h" style="margin-top:10px">${esc(r.name)}</h2><p class="small">رقمه: ${tel(r.phone)}${r.parentPhone ? " · ولي الأمر: " + tel(r.parentPhone) : ""}</p><p class="small" dir="ltr">${esc(r.email)}</p><p class="small muted">${ss.exists() ? "آخر ظهور: " + esc(fdt(tms(ss.data().at))) : ""}</p><div class="acts"><button id="lg" class="btn s sm" type="button">سجل الدخول</button><button id="ed" class="btn s sm" type="button">تعديل البيانات</button></div></div>
+<div class="card" style="margin-top:14px"><h2 class="h">المدرسين (${links.length})</h2>${links.map(l => `<div class="item"><b>${esc(l.teacherName)}</b><small>${esc(l.subject)} · ${l.status === "suspended" ? "موقوف" : "نشط"}</small><select class="plain" data-l="${l.id}">${(groups[l.teacherUid] || []).map(g => `<option value="${g.id}"${g.id === l.groupId ? " selected" : ""}>${esc(g.grade + " · " + g.label)}</option>`).join("")}</select></div>`).join("") || '<p class="muted">مش مربوط بمدرس.</p>'}</div>
+<div class="card" style="margin-top:14px"><h2 class="h">الامتحانات (${items.length})</h2>${items.map((x, i) => `<div class="item lrow"><div class="lt"><b>${esc(x.ex ? x.ex.title : "امتحان محذوف")}</b><small>${x.score()} / ${x.total} · ${x.a.submitted ? "سلّم" : "ماسلّمش"} · ${esc(fdt(tms(x.a.startedAt)))}</small></div>${x.ex ? `<button class="btn s sm" type="button" data-x="${i}">فتح</button>` : ""}</div>`).join("") || '<p class="muted">مفيش.</p>'}</div>
+<div class="card" style="margin-top:14px"><h2 class="h">الواجبات (${hw.length})</h2>${hw.map(({s, title}) => `<div class="item"><b>${esc(title)}</b><small>${s.graded ? "اتصحح" : "مستني تصحيح"} · ${esc(fdt(tms(s.createdAt)))}</small></div>`).join("") || '<p class="muted">مفيش.</p>'}</div>`;
+      $("#bk", body).onclick = accounts;
+      $("#lg", body).onclick = () => loginLog(r);
+      $("#ed", body).onclick = () => editAcc(r);
+      body.querySelectorAll("[data-x]").forEach(b => b.onclick = () => attPage(r, items[+b.dataset.x]));
+      body.querySelectorAll("[data-l]").forEach(sel => sel.onchange = async () => {
+        if (await ask("نقل " + r.name + " للمجموعة المختارة؟", false, "نقل") === null) return studentPage(r);
+        try { await updateDoc(doc(db, "links", sel.dataset.l), {groupId: sel.value}); await audit("نقل طالب لمجموعة", r.name); toast("اتنقل"); }
+        catch (e) { toast(friendly(e)); }
+        studentPage(r);
+      });
+    } catch (e) { body.innerHTML = ERR; }
+  }
+
+  function attPage(r, x){
+    const {a, ex, qs, gr} = x, open = !ex.end || ex.end > now();
+    body.innerHTML = `<div class="card">${back("bk")}<h2 class="h" style="margin-top:10px">${esc(ex.title)}</h2><p class="muted small">${esc(r.name)} · ${x.score()} / ${x.total}</p></div>
+${qs.map((q, i) => { const v = (a.answers || {})[q.id]; return `<div class="card" style="margin-top:14px"><p class="qt">${i + 1}. ${esc(q.text || "سؤال بصورة")}</p><p class="small">إجابته: ${v == null || v === "" ? "—" : esc(q.type === "mcq" ? (q.options || [])[v] : q.type === "tf" ? (v ? "صح" : "خطأ") : v)}</p><label class="lb">الدرجة من ${q.points}</label><input class="plain" type="number" min="0" max="${q.points}" step="0.5" data-q="${i}" value="${gr(q) ?? ""}"></div>`; }).join("")}
+<div class="card" style="margin-top:14px"><button id="sv" class="btn p full" type="button">حفظ الدرجات</button><button id="ro" class="btn s full" type="button"${open ? "" : " disabled"}>إعادة فتح الامتحان للطالب</button><p class="muted small">${open ? "إعادة الفتح بتمسح محاولته وإجاباته." : "وقت الامتحان خلص، المدرس لازم يمدّه الأول."}</p><p id="em" class="err"></p></div>`;
+    $("#bk", body).onclick = () => studentPage(r);
+    $("#sv", body).onclick = async () => {
+      const up = {};
+      for (const inp of body.querySelectorAll("[data-q]")) {
+        const q = qs[+inp.dataset.q], v = +inp.value;
+        if (inp.value === "" || v === gr(q)) continue;
+        if (!(v >= 0 && v <= q.points)) return $("#em", body).textContent = "في درجة أكبر من درجة السؤال";
+        up[q.id] = v;
+      }
+      const ids = Object.keys(up);
+      if (!ids.length) return toast("مفيش تغيير");
+      const grades = {...(a.grades || {}), ...up}, data = {grades};
+      if (a.released && a.result) {
+        const per = {...(a.result.per || {})}; ids.forEach(id => { per[id] = up[id]; });
+        data.result = {...a.result, per, score: qs.reduce((s, q) => s + ((grades[q.id] ?? gr(q)) || 0), 0)};
+      }
+      try { await updateDoc(doc(db, "attempts", a.id), data); } catch (e) { return $("#em", body).textContent = friendly(e); }
+      Object.assign(a, data); await audit("تعديل درجة", r.name + " · " + ex.title); toast("اتحفظ"); attPage(r, x);
+    };
+    $("#ro", body).onclick = async () => {
+      if (await ask("هتتمسح محاولة " + r.name + " في " + ex.title, false, "فتح") === null) return;
+      try { await deleteDoc(doc(db, "ips", a.id)); await deleteDoc(doc(db, "attempts", a.id)); }
+      catch (e) { return $("#em", body).textContent = friendly(e); }
+      await audit("إعادة فتح امتحان", r.name + " · " + ex.title); toast("يقدر يدخل الامتحان تاني"); studentPage(r);
+    };
   }
 
   /* ---------- أجهزة الطلاب والمدرسين (من سجل فتح المنصة) ---------- */
@@ -180,7 +282,8 @@ ${wait ? `<button id="gp" class="btn p full noprint" type="button">${nf(wait)} �
       const k = q.trim().toLowerCase();
       const list = rows.filter(r => !role || r.role === role).filter(r => !k || [r.name, r.phone, r.parentPhone, r.email].some(x => String(x || "").toLowerCase().includes(k)));
       if (!list.length) { al.innerHTML = '<p class="muted center">مفيش حسابات هنا</p>'; return; }
-      al.innerHTML = list.map(r => `<div class="item"><b>${esc(r.name)}</b><small>${roleLabel(r.role, r.gender)}${r.role==="teacher"?" · "+esc(r.subject):""}</small><small>الرقم: ${tel(r.phone)}</small>${r.parentPhone?`<small>ولي الأمر: ${tel(r.parentPhone)}</small>`:""}<small dir="ltr">${esc(r.email)}</small><div class="acts" style="flex-wrap:wrap">${({pending: [["ok","قبول"],["no","رفض"]], active: [["frz","تجميد"],["ban","حظر"]], frozen: [["ok","فك التجميد"],["ban","حظر"]], banned: [["ok","رفع الحظر"]]})[tab].map(([k,t]) => `<button class="btn ${k==="ok"?"p":"s"} sm" type="button" data-id="${r.id}" data-s="${k}">${t}</button>`).join("")}${r.role === "student" && tab !== "pending" ? `<button class="btn s sm" type="button" data-id="${r.id}" data-s="del">حذف نهائي</button>` : ""}<button class="btn s sm" type="button" data-ed="${r.id}">تعديل</button><button class="btn s sm" type="button" data-lg="${r.id}">سجل الدخول</button></div></div>`).join("");
+      al.innerHTML = list.map(r => `<div class="item"><b>${esc(r.name)}</b><small>${roleLabel(r.role, r.gender)}${r.role==="teacher"?" · "+esc(r.subject):""}</small><small>الرقم: ${tel(r.phone)}</small>${r.parentPhone?`<small>ولي الأمر: ${tel(r.parentPhone)}</small>`:""}<small dir="ltr">${esc(r.email)}</small><div class="acts" style="flex-wrap:wrap">${({pending: [["ok","قبول"],["no","رفض"]], active: [["frz","تجميد"],["ban","حظر"]], frozen: [["ok","فك التجميد"],["ban","حظر"]], banned: [["ok","رفع الحظر"]]})[tab].map(([k,t]) => `<button class="btn ${k==="ok"?"p":"s"} sm" type="button" data-id="${r.id}" data-s="${k}">${t}</button>`).join("")}${r.role === "student" && tab !== "pending" ? `<button class="btn s sm" type="button" data-id="${r.id}" data-s="del">حذف نهائي</button>` : ""}${tab !== "pending" ? `<button class="btn p sm" type="button" data-dt="${r.id}">التفاصيل</button>` : ""}<button class="btn s sm" type="button" data-ed="${r.id}">تعديل</button><button class="btn s sm" type="button" data-lg="${r.id}">سجل الدخول</button></div></div>`).join("");
+      al.querySelectorAll("[data-dt]").forEach(b => b.onclick = () => { const x = rows.find(y => y.id === b.dataset.dt); if (x.role === "teacher") teacher(x); else studentPage(x); });
       al.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => editAcc(rows.find(x => x.id === b.dataset.ed)));
       al.querySelectorAll("[data-lg]").forEach(b => b.onclick = () => loginLog(rows.find(x => x.id === b.dataset.lg)));
       al.querySelectorAll("[data-id]").forEach(b => b.onclick = async () => {
@@ -370,6 +473,7 @@ ${others.length ? `<div class="card" style="margin-top:14px"><h2 class="h">ام�
 
   /* ---------- صيانة: ترحيلات بتتعمل مرة واحدة بعد نشر القواعد الجديدة ---------- */
   function maintenance(){
+    mntCard();
     body.innerHTML = `<div class="card"><h2 class="h">صيانة</h2><p class="muted small">اعمل الترحيلات دي مرة واحدة بعد ما تنشر القواعد الجديدة. أمان تكرارها.</p><button id="m1" class="btn s full" type="button">ترحيل أسئلة الامتحانات القديمة</button><button id="m2" class="btn s full" type="button">ترحيل الـ IP القديم من المحاولات</button><button id="m3" class="btn s full" type="button">نقل نماذج الواجبات وروابط التحليل لمكان آمن</button><p id="mo" class="muted small" role="status"></p></div>`;
     const out = m => { $("#mo", body).textContent = m; };
     const run = async (b, fn) => { b.disabled = true; try { await fn(); } catch (e) { out("حصل خطأ: " + ((e && e.code) || "unknown") + ". اتأكد إن القواعد الجديدة منشورة."); } b.disabled = false; };
